@@ -15,6 +15,8 @@ import {
   Trash2,
   Sparkles,
   CheckCircle2,
+  Percent,
+  Tag,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { PaymentReceipt, MultiStudentReceiptItem, Student } from '../../types';
@@ -47,6 +49,7 @@ export const NewPaymentModal: React.FC = () => {
     networkStatus,
     familyPaymentTargetParent,
     setFamilyPaymentTargetParent,
+    showToast,
   } = useApp();
 
   // Mode: 'single' (1 élève) or 'family' (plusieurs enfants d'un même parent sur 1 seul reçu)
@@ -58,6 +61,9 @@ export const NewPaymentModal: React.FC = () => {
   const [category, setCategory] = useState<PaymentReceipt['category']>('Scolarité Mensuelle');
   const [targetMonth, setTargetMonth] = useState<string>(() => new Date().toISOString().slice(0, 7));
   const [amount, setAmount] = useState<number>(35000);
+  const [discountType, setDiscountType] = useState<'fixed' | 'percent'>('fixed');
+  const [discountValue, setDiscountValue] = useState<number>(0);
+  const [discountReason, setDiscountReason] = useState<string>('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentReceipt['paymentMethod']>('Airtel Money');
   const [cashierName, setCashierName] = useState<string>('');
   const [paymentDateInput, setPaymentDateInput] = useState<string>(() => new Date().toISOString().slice(0, 10));
@@ -96,6 +102,9 @@ export const NewPaymentModal: React.FC = () => {
     setCategory('Scolarité Mensuelle');
     setTargetMonth(getCurrentYearMonth());
     setAmount(35000);
+    setDiscountType('fixed');
+    setDiscountValue(0);
+    setDiscountReason('');
     setPaymentMethod('Airtel Money');
     setCashierName('');
     setPaymentDateInput(new Date().toISOString().slice(0, 10));
@@ -327,9 +336,22 @@ export const NewPaymentModal: React.FC = () => {
     setFamilyItems((prev) => prev.filter((item) => item.studentId !== studentId));
   };
 
-  // Total for family receipt
+  // Total for family & single receipts (with Remise aux Parents)
   const includedFamilyItems = familyItems.filter((item) => item.included && item.amountToPay > 0);
-  const totalFamilyAmount = includedFamilyItems.reduce((sum, item) => sum + item.amountToPay, 0);
+  const totalFamilyGrossAmount = includedFamilyItems.reduce((sum, item) => sum + item.amountToPay, 0);
+  const singleGrossAmount = Math.max(0, Number(amount || 0));
+
+  const activeGrossAmount = paymentMode === 'family' ? totalFamilyGrossAmount : singleGrossAmount;
+  const activeDiscountFCFA =
+    discountValue > 0 && activeGrossAmount > 0
+      ? discountType === 'percent'
+        ? Math.min(activeGrossAmount, Math.round((activeGrossAmount * Math.min(100, discountValue)) / 100))
+        : Math.min(activeGrossAmount, Math.round(discountValue))
+      : 0;
+  const totalFamilyDiscountFCFA = paymentMode === 'family' ? activeDiscountFCFA : 0;
+  const totalFamilyAmount = Math.max(0, totalFamilyGrossAmount - totalFamilyDiscountFCFA);
+  const singleDiscountFCFA = paymentMode === 'single' ? activeDiscountFCFA : 0;
+  const singleNetAmount = Math.max(0, singleGrossAmount - singleDiscountFCFA);
 
   // Submit Handler
   const handleSubmit = async (e: React.FormEvent) => {
@@ -346,7 +368,7 @@ export const NewPaymentModal: React.FC = () => {
       if (paymentMode === 'family') {
         // Validation family
         if (includedFamilyItems.length === 0) {
-          alert('Veuillez inclure au moins un élève avec un montant supérieur à 0 FCFA.');
+          showToast('Veuillez inclure au moins un élève avec un montant supérieur à 0 FCFA.', 'warning');
           setIsSubmitting(false);
           return;
         }
@@ -354,10 +376,28 @@ export const NewPaymentModal: React.FC = () => {
         const monthHuman = formatYYYYMMToFrench(targetMonth);
         const hasMonthlyItem = includedFamilyItems.some((item) => item.itemCategory === 'Scolarité Mensuelle');
 
-        const breakdown: MultiStudentReceiptItem[] = includedFamilyItems.map((item) => {
+        let remainingDiscountToAllocate = totalFamilyDiscountFCFA;
+        const cleanDiscountReason = discountReason.trim() || undefined;
+
+        const breakdown: MultiStudentReceiptItem[] = includedFamilyItems.map((item, idx) => {
+          const itemGross = Math.max(0, Number(item.amountToPay || 0));
+          let itemDiscount = 0;
+          if (totalFamilyDiscountFCFA > 0 && totalFamilyGrossAmount > 0) {
+            if (idx === includedFamilyItems.length - 1) {
+              itemDiscount = Math.min(itemGross, remainingDiscountToAllocate);
+            } else {
+              itemDiscount = Math.min(
+                itemGross,
+                Math.round((totalFamilyDiscountFCFA * itemGross) / totalFamilyGrossAmount)
+              );
+              remainingDiscountToAllocate = Math.max(0, remainingDiscountToAllocate - itemDiscount);
+            }
+          }
+          const itemNet = Math.max(0, itemGross - itemDiscount);
           const prevPaid = item.paidAmount;
-          const newPaid = prevPaid + item.amountToPay;
+          const newPaid = prevPaid + itemGross;
           const newBal = Math.max(0, item.monthlyFee - newPaid);
+
           return {
             studentId: item.studentId,
             studentMatricule: item.studentMatricule,
@@ -365,7 +405,10 @@ export const NewPaymentModal: React.FC = () => {
             level: item.level,
             category: item.itemCategory,
             monthlyFee: item.monthlyFee,
-            amount: item.amountToPay,
+            grossAmount: itemDiscount > 0 ? itemGross : undefined,
+            discountAmount: itemDiscount > 0 ? itemDiscount : undefined,
+            discountReason: itemDiscount > 0 ? cleanDiscountReason : undefined,
+            amount: itemNet,
             previousPaid: prevPaid,
             newPaid: newPaid,
             balanceRemaining: newBal,
@@ -388,6 +431,9 @@ export const NewPaymentModal: React.FC = () => {
           coveredMonth: hasMonthlyItem ? targetMonth : undefined,
           cashierName: cashierName.trim() || 'Guichet Caisse CAS MANI',
           notes: finalFamilyNotes,
+          grossAmount: totalFamilyDiscountFCFA > 0 ? totalFamilyGrossAmount : undefined,
+          discountAmount: totalFamilyDiscountFCFA > 0 ? totalFamilyDiscountFCFA : undefined,
+          discountReason: totalFamilyDiscountFCFA > 0 ? cleanDiscountReason : undefined,
           studentBreakdown: breakdown,
           autoReactivate,
         });
@@ -399,6 +445,12 @@ export const NewPaymentModal: React.FC = () => {
         }
       } else {
         // Single payment
+        if (singleGrossAmount <= 0) {
+          showToast('Veuillez saisir un montant supérieur à 0 FCFA.', 'warning');
+          setIsSubmitting(false);
+          return;
+        }
+
         const finalName = customName.trim() || 'Client Comptoir';
         const monthHuman = formatYYYYMMToFrench(targetMonth);
         const trimmedNotes = notes.trim();
@@ -413,7 +465,10 @@ export const NewPaymentModal: React.FC = () => {
           studentId: selectedStudentId || undefined,
           studentName: finalName,
           category,
-          amount,
+          grossAmount: singleDiscountFCFA > 0 ? singleGrossAmount : undefined,
+          discountAmount: singleDiscountFCFA > 0 ? singleDiscountFCFA : undefined,
+          discountReason: singleDiscountFCFA > 0 ? discountReason.trim() || undefined : undefined,
+          amount: singleNetAmount,
           paymentMethod,
           paymentDate: fullPaymentDate,
           coveredMonth: category === 'Scolarité Mensuelle' ? targetMonth : undefined,
@@ -1023,6 +1078,167 @@ export const NewPaymentModal: React.FC = () => {
             </div>
           )}
 
+          {/* ================= REMISE AUX PARENTS ================= */}
+          <div className="rounded-xl border border-amber-500/30 bg-amber-950/20 p-3.5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-500/20 text-amber-400 border border-amber-500/30">
+                  <Tag className="h-3.5 w-3.5" />
+                </div>
+                <div>
+                  <div className="text-xs font-bold text-amber-200">
+                    Remise accordée aux parents (Optionnel)
+                  </div>
+                  <div className="text-[10.5px] text-slate-400">
+                    Déduite du montant à encaisser tout en soldant l&apos;échéance de l&apos;élève
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDiscountValue(0);
+                    setDiscountReason('');
+                  }}
+                  className={`rounded-md px-2 py-1 text-[10px] font-semibold border transition-colors cursor-pointer ${
+                    discountValue === 0
+                      ? 'bg-slate-700 text-white border-slate-500'
+                      : 'bg-slate-800/80 text-slate-400 border-slate-700 hover:text-white'
+                  }`}
+                >
+                  Aucune
+                </button>
+                {[5, 10, 15, 20].map((pct) => (
+                  <button
+                    key={pct}
+                    type="button"
+                    onClick={() => {
+                      setDiscountType('percent');
+                      setDiscountValue(pct);
+                    }}
+                    className={`rounded-md px-2 py-1 text-[10px] font-semibold border transition-colors cursor-pointer ${
+                      discountType === 'percent' && discountValue === pct
+                        ? 'bg-amber-600 text-white border-amber-500'
+                        : 'bg-slate-800/80 text-amber-300 border-slate-700 hover:border-amber-500/50'
+                    }`}
+                  >
+                    -{pct}%
+                  </button>
+                ))}
+                {[5000, 10000].map((amt) => (
+                  <button
+                    key={amt}
+                    type="button"
+                    onClick={() => {
+                      setDiscountType('fixed');
+                      setDiscountValue(amt);
+                    }}
+                    className={`rounded-md px-2 py-1 text-[10px] font-semibold border transition-colors cursor-pointer ${
+                      discountType === 'fixed' && discountValue === amt
+                        ? 'bg-amber-600 text-white border-amber-500'
+                        : 'bg-slate-800/80 text-amber-300 border-slate-700 hover:border-amber-500/50'
+                    }`}
+                  >
+                    -{(amt / 1000).toFixed(0)} 000 F
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                  Type de remise
+                </label>
+                <div className="flex rounded-lg border border-slate-700 bg-slate-800 p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setDiscountType('fixed')}
+                    className={`flex-1 py-1.5 text-[11px] font-semibold rounded-md transition-colors cursor-pointer ${
+                      discountType === 'fixed'
+                        ? 'bg-amber-600 text-white'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    Montant (FCFA)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDiscountType('percent')}
+                    className={`flex-1 flex items-center justify-center gap-1 py-1.5 text-[11px] font-semibold rounded-md transition-colors cursor-pointer ${
+                      discountType === 'percent'
+                        ? 'bg-amber-600 text-white'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    <Percent className="h-3 w-3" />
+                    <span>Pourcentage</span>
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                  {discountType === 'percent' ? 'Taux de remise (%)' : 'Montant de la remise (FCFA)'}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={discountType === 'percent' ? 100 : activeGrossAmount || undefined}
+                  step={discountType === 'percent' ? 1 : 500}
+                  value={discountValue}
+                  onChange={(e) => setDiscountValue(Math.max(0, Number(e.target.value)))}
+                  placeholder={discountType === 'percent' ? 'Ex: 10' : 'Ex: 5000'}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-mono font-bold text-amber-300 focus:border-amber-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                  Motif de la remise
+                </label>
+                <input
+                  type="text"
+                  value={discountReason}
+                  onChange={(e) => setDiscountReason(e.target.value)}
+                  placeholder="Ex: Remise fratrie, geste commercial..."
+                  list="discount-reasons-list"
+                  className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs text-slate-200 focus:border-amber-500 focus:outline-none"
+                />
+                <datalist id="discount-reasons-list">
+                  <option value="Remise fratrie" />
+                  <option value="Geste commercial Direction" />
+                  <option value="Bourse / Aide sociale" />
+                  <option value="Paiement anticipé" />
+                  <option value="Ancien élève fidèle" />
+                </datalist>
+              </div>
+            </div>
+
+            {activeDiscountFCFA > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-900/90 border border-amber-500/30 px-3 py-2 text-xs">
+                <div className="text-slate-300">
+                  Brut :{' '}
+                  <span className="font-mono font-semibold text-white">
+                    {activeGrossAmount.toLocaleString()} FCFA
+                  </span>
+                  <span className="mx-2 text-slate-600">·</span>
+                  Remise :{' '}
+                  <span className="font-mono font-bold text-amber-400">
+                    -{activeDiscountFCFA.toLocaleString()} FCFA
+                    {discountType === 'percent' ? ` (${Math.min(100, discountValue)}%)` : ''}
+                  </span>
+                </div>
+                <div className="font-bold text-emerald-400 font-mono">
+                  Net à encaisser :{' '}
+                  {(paymentMode === 'family' ? totalFamilyAmount : singleNetAmount).toLocaleString()} FCFA
+                </div>
+              </div>
+            )}
+          </div>
+
           {/* ================= COMMON FIELDS ================= */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-800">
             <div>
@@ -1088,15 +1304,31 @@ export const NewPaymentModal: React.FC = () => {
           </div>
 
           {/* Form Actions */}
-          <div className="pt-4 border-t border-slate-800 flex items-center justify-between">
+          <div className="pt-4 border-t border-slate-800 flex items-center justify-between gap-3">
             <span className="text-xs text-slate-400">
               {paymentMode === 'family' ? (
                 <>
-                  Total : <strong className="text-emerald-400 font-mono">{(totalFamilyAmount ?? 0).toLocaleString()} FCFA</strong> ({includedFamilyItems.length} élève{includedFamilyItems.length > 1 ? 's' : ''})
+                  Net à encaisser :{' '}
+                  <strong className="text-emerald-400 font-mono">
+                    {(totalFamilyAmount ?? 0).toLocaleString()} FCFA
+                  </strong>{' '}
+                  ({includedFamilyItems.length} élève{includedFamilyItems.length > 1 ? 's' : ''}
+                  {totalFamilyDiscountFCFA > 0
+                    ? ` · remise -${totalFamilyDiscountFCFA.toLocaleString()} F`
+                    : ''}
+                  )
                 </>
               ) : (
                 <>
-                  Total : <strong className="text-emerald-400 font-mono">{(amount ?? 0).toLocaleString()} FCFA</strong>
+                  Net à encaisser :{' '}
+                  <strong className="text-emerald-400 font-mono">
+                    {(singleNetAmount ?? 0).toLocaleString()} FCFA
+                  </strong>
+                  {singleDiscountFCFA > 0 && (
+                    <span className="ml-1.5 text-amber-400 font-mono">
+                      (Brut {singleGrossAmount.toLocaleString()} - Remise {singleDiscountFCFA.toLocaleString()} F)
+                    </span>
+                  )}
                 </>
               )}
             </span>

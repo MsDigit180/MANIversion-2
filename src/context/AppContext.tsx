@@ -52,6 +52,7 @@ import {
   isInscriptionCategory,
   isEncadrementCategory,
   computeStudentPaymentStatus,
+  getPaymentSettledAmount,
 } from '../utils/financialUtils';
 
 const DEFAULT_ADMIN_USER: Agent = {
@@ -149,6 +150,9 @@ interface AppContextType {
     coveredMonth?: string;
     cashierName?: string;
     notes?: string;
+    grossAmount?: number;
+    discountAmount?: number;
+    discountReason?: string;
     studentBreakdown: MultiStudentReceiptItem[];
     autoReactivate?: boolean;
   }) => Promise<PaymentReceipt>;
@@ -2537,7 +2541,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       agentAvatar?: string;
     }
   ): Promise<PaymentReceipt> => {
-    if (!paymentData || typeof paymentData !== 'object' || !paymentData.amount || paymentData.amount <= 0) {
+    const netAmount = Math.max(0, Number(paymentData?.amount || 0));
+    const discountAmt = Math.max(0, Number(paymentData?.discountAmount || 0));
+    const settledAmount = getPaymentSettledAmount(netAmount, discountAmt);
+
+    if (!paymentData || typeof paymentData !== 'object' || settledAmount <= 0) {
       showToast("Payload invalide : aucune donnée fournie pour l'insertion.", 'warning');
       throw new Error(JSON.stringify({ status: 'error', message: "Payload invalide : aucune donnée fournie pour l'insertion." }));
     }
@@ -2552,6 +2560,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const newPayment: PaymentReceipt = {
       ...paymentData,
+      amount: netAmount,
+      grossAmount: paymentData.grossAmount ?? (discountAmt > 0 ? netAmount + discountAmt : undefined),
+      discountAmount: discountAmt > 0 ? discountAmt : undefined,
+      discountReason: discountAmt > 0 ? paymentData.discountReason?.trim() || undefined : undefined,
       id: `pay-${Date.now()}`,
       receiptNumber,
       paymentDate: finalPaymentDate,
@@ -2567,10 +2579,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       id: `op-${Date.now()}`,
       type: 'paiement',
       title: paymentData.category,
-      subtitle: `${paymentData.studentName} · Reçu ${receiptNumber}`,
+      subtitle: `${paymentData.studentName} · Reçu ${receiptNumber}${
+        discountAmt > 0 ? ` · Remise -${discountAmt.toLocaleString()} F` : ''
+      }`,
       referenceId: receiptNumber,
       studentId: paymentData.studentId,
-      amount: paymentData.amount,
+      amount: netAmount,
       timestamp: getCurrentFrenchDateTime(),
       syncStatus: 'synced',
       metaBadge: paymentData.paymentMethod,
@@ -2598,7 +2612,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
             if (isInscription) {
               // RÈGLE MÉTIER : Modifie EXCLUSIVEMENT le compte Inscription
-              const newPaid = (updatedInscription?.paid ?? 0) + paymentData.amount;
+              const newPaid = (updatedInscription?.paid ?? 0) + settledAmount;
               const newStatus = calculateAccountStatus(updatedInscription?.due ?? 0, newPaid);
               updatedInscription = {
                 due: updatedInscription?.due ?? 0,
@@ -2607,7 +2621,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               };
             } else if (isEncadrement) {
               // RÈGLE MÉTIER : Modifie EXCLUSIVEMENT le compte Encadrement
-              const newPaid = (updatedEncadrement?.paid ?? 0) + paymentData.amount;
+              const newPaid = (updatedEncadrement?.paid ?? 0) + settledAmount;
               const newStatus = calculateAccountStatus(updatedEncadrement?.due ?? 0, newPaid);
               updatedEncadrement = {
                 due: updatedEncadrement?.due ?? 0,
@@ -2653,7 +2667,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         let updatedPaymentStatus = student.paymentStatus;
 
         if (isInscription) {
-          const newPaid = (updatedInscription?.paid ?? 0) + paymentData.amount;
+          const newPaid = (updatedInscription?.paid ?? 0) + settledAmount;
           const newStatus = calculateAccountStatus(updatedInscription?.due ?? 0, newPaid);
           updatedInscription = {
             due: updatedInscription?.due ?? 0,
@@ -2661,7 +2675,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             status: newStatus,
           };
         } else if (isEncadrement) {
-          const newPaid = (updatedEncadrement?.paid ?? 0) + paymentData.amount;
+          const newPaid = (updatedEncadrement?.paid ?? 0) + settledAmount;
           const newStatus = calculateAccountStatus(updatedEncadrement?.due ?? 0, newPaid);
           updatedEncadrement = {
             due: updatedEncadrement?.due ?? 0,
@@ -2697,7 +2711,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     await safeFirestoreWrite(Promise.all(writes), 1200);
 
-    showToast(`Reçu ${receiptNumber} émis (${(paymentData?.amount ?? 0).toLocaleString()} FCFA) par ${agentName}.`, 'success');
+    showToast(
+      `Reçu ${receiptNumber} émis (${netAmount.toLocaleString()} FCFA${
+        discountAmt > 0 ? ` · remise -${discountAmt.toLocaleString()} FCFA` : ''
+      }) par ${agentName}.`,
+      'success'
+    );
     return newPayment;
   };
 
@@ -2709,6 +2728,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     coveredMonth?: string;
     cashierName?: string;
     notes?: string;
+    grossAmount?: number;
+    discountAmount?: number;
+    discountReason?: string;
     studentBreakdown: MultiStudentReceiptItem[];
     autoReactivate?: boolean;
   }): Promise<PaymentReceipt> => {
@@ -2717,7 +2739,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       throw new Error(JSON.stringify({ status: 'error', message: "Payload invalide : aucune donnée fournie pour l'insertion." }));
     }
 
-    const totalAmount = data.studentBreakdown.reduce((sum, item) => sum + item.amount, 0);
+    const totalAmount = data.studentBreakdown.reduce((sum, item) => sum + Math.max(0, Number(item.amount || 0)), 0);
+    const totalDiscount =
+      data.discountAmount !== undefined
+        ? Math.max(0, Number(data.discountAmount || 0))
+        : data.studentBreakdown.reduce((sum, item) => sum + Math.max(0, Number(item.discountAmount || 0)), 0);
+    const totalGross =
+      data.grossAmount !== undefined ? Math.max(0, Number(data.grossAmount || 0)) : totalAmount + totalDiscount;
+
     const receiptNumber = `REC-2026-${String(payments.length + 942).padStart(4, '0')}`;
     const agentId = currentUser.id;
     const agentName = currentUser.fullName;
@@ -2737,6 +2766,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       guardianPhone: data.guardianPhone,
       studentName: studentTitle,
       category: 'Scolarité Mensuelle (Reçu Groupé Famille)',
+      grossAmount: totalDiscount > 0 ? totalGross : undefined,
+      discountAmount: totalDiscount > 0 ? totalDiscount : undefined,
+      discountReason: totalDiscount > 0 ? data.discountReason?.trim() || undefined : undefined,
       amount: totalAmount,
       paymentMethod: data.paymentMethod,
       paymentDate: finalPaymentDate,
@@ -2756,7 +2788,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       id: `op-${Date.now()}`,
       type: 'paiement',
       title: 'Reçu Groupé Famille',
-      subtitle: `${data.guardianName} · ${data.studentBreakdown.length} élèves · Reçu ${receiptNumber}`,
+      subtitle: `${data.guardianName} · ${data.studentBreakdown.length} élèves · Reçu ${receiptNumber}${
+        totalDiscount > 0 ? ` · Remise -${totalDiscount.toLocaleString()} F` : ''
+      }`,
       referenceId: receiptNumber,
       amount: totalAmount,
       timestamp: getCurrentFrenchDateTime(),
@@ -2778,6 +2812,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       prev.map((s) => {
         if (breakdownMap.has(s.id)) {
           const breakdownItem = breakdownMap.get(s.id)!;
+          const settledItemAmount = getPaymentSettledAmount(breakdownItem.amount, breakdownItem.discountAmount);
           const isItemInscription = isInscriptionCategory(breakdownItem.category);
           const isItemEncadrement = isEncadrementCategory(breakdownItem.category);
 
@@ -2787,7 +2822,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           let updatedPaymentStatus = s.paymentStatus;
 
           if (isItemInscription) {
-            const newPaid = (updatedInscription?.paid ?? 0) + breakdownItem.amount;
+            const newPaid = (updatedInscription?.paid ?? 0) + settledItemAmount;
             const newStatus = calculateAccountStatus(updatedInscription?.due ?? 0, newPaid);
             updatedInscription = {
               due: updatedInscription?.due ?? 0,
@@ -2795,7 +2830,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               status: newStatus,
             };
           } else if (isItemEncadrement) {
-            const newPaid = (updatedEncadrement?.paid ?? 0) + breakdownItem.amount;
+            const newPaid = (updatedEncadrement?.paid ?? 0) + settledItemAmount;
             const newStatus = calculateAccountStatus(updatedEncadrement?.due ?? 0, newPaid);
             updatedEncadrement = {
               due: updatedEncadrement?.due ?? 0,
@@ -2838,6 +2873,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     for (const item of data.studentBreakdown) {
       const student = students.find((s) => s.id === item.studentId);
       if (student) {
+        const settledItemAmount = getPaymentSettledAmount(item.amount, item.discountAmount);
         const isItemInscription = isInscriptionCategory(item.category);
         const isItemEncadrement = isEncadrementCategory(item.category);
 
@@ -2847,7 +2883,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         let updatedPaymentStatus = student.paymentStatus;
 
         if (isItemInscription) {
-          const newPaid = (updatedInscription?.paid ?? 0) + item.amount;
+          const newPaid = (updatedInscription?.paid ?? 0) + settledItemAmount;
           const newStatus = calculateAccountStatus(updatedInscription?.due ?? 0, newPaid);
           updatedInscription = {
             due: updatedInscription?.due ?? 0,
@@ -2855,7 +2891,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             status: newStatus,
           };
         } else if (isItemEncadrement) {
-          const newPaid = (updatedEncadrement?.paid ?? 0) + item.amount;
+          const newPaid = (updatedEncadrement?.paid ?? 0) + settledItemAmount;
           const newStatus = calculateAccountStatus(updatedEncadrement?.due ?? 0, newPaid);
           updatedEncadrement = {
             due: updatedEncadrement?.due ?? 0,
@@ -2893,7 +2929,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     await safeFirestoreWrite(Promise.all(writes), 1200);
 
-    showToast(`Reçu Groupé Famille ${receiptNumber} émis (${(totalAmount ?? 0).toLocaleString()} FCFA pour ${data.studentBreakdown.length} élèves).`, 'success');
+    showToast(
+      `Reçu Groupé Famille ${receiptNumber} émis (${(totalAmount ?? 0).toLocaleString()} FCFA${
+        totalDiscount > 0 ? ` · remise -${totalDiscount.toLocaleString()} FCFA` : ''
+      } pour ${data.studentBreakdown.length} élèves).`,
+      'success'
+    );
     return newPayment;
   };
 
@@ -2936,6 +2977,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         prev.map((s) => {
           if (breakdownMap.has(s.id)) {
             const item = breakdownMap.get(s.id)!;
+            const settledToRevert = getPaymentSettledAmount(item.amount, item.discountAmount);
             const isItemInscription = isInscriptionCategory(item.category);
             const isItemEncadrement = isEncadrementCategory(item.category);
 
@@ -2945,7 +2987,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             let updatedPaymentStatus = s.paymentStatus;
 
             if (isItemInscription) {
-              const newPaid = Math.max(0, (updatedInscription?.paid ?? 0) - item.amount);
+              const newPaid = Math.max(0, (updatedInscription?.paid ?? 0) - settledToRevert);
               const newStatus = calculateAccountStatus(updatedInscription?.due ?? 0, newPaid);
               updatedInscription = {
                 due: updatedInscription?.due ?? 0,
@@ -2953,7 +2995,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 status: newStatus,
               };
             } else if (isItemEncadrement) {
-              const newPaid = Math.max(0, (updatedEncadrement?.paid ?? 0) - item.amount);
+              const newPaid = Math.max(0, (updatedEncadrement?.paid ?? 0) - settledToRevert);
               const newStatus = calculateAccountStatus(updatedEncadrement?.due ?? 0, newPaid);
               updatedEncadrement = {
                 due: updatedEncadrement?.due ?? 0,
@@ -2987,6 +3029,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       for (const item of paymentToDelete.studentBreakdown) {
         const student = students.find((s) => s.id === item.studentId);
         if (student) {
+          const settledToRevert = getPaymentSettledAmount(item.amount, item.discountAmount);
           const isItemInscription = isInscriptionCategory(item.category);
           const isItemEncadrement = isEncadrementCategory(item.category);
 
@@ -2996,7 +3039,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           let updatedPaymentStatus = student.paymentStatus;
 
           if (isItemInscription) {
-            const newPaid = Math.max(0, (updatedInscription?.paid ?? 0) - item.amount);
+            const newPaid = Math.max(0, (updatedInscription?.paid ?? 0) - settledToRevert);
             const newStatus = calculateAccountStatus(updatedInscription?.due ?? 0, newPaid);
             updatedInscription = {
               due: updatedInscription?.due ?? 0,
@@ -3004,7 +3047,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               status: newStatus,
             };
           } else if (isItemEncadrement) {
-            const newPaid = Math.max(0, (updatedEncadrement?.paid ?? 0) - item.amount);
+            const newPaid = Math.max(0, (updatedEncadrement?.paid ?? 0) - settledToRevert);
             const newStatus = calculateAccountStatus(updatedEncadrement?.due ?? 0, newPaid);
             updatedEncadrement = {
               due: updatedEncadrement?.due ?? 0,
@@ -3038,6 +3081,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       }
     } else if (paymentToDelete.studentId) {
+      const singleSettledToRevert = getPaymentSettledAmount(
+        paymentToDelete.amount,
+        paymentToDelete.discountAmount
+      );
       setStudents((prev) =>
         prev.map((s) => {
           if (s.id === paymentToDelete.studentId) {
@@ -3047,7 +3094,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             let updatedPaymentStatus = s.paymentStatus;
 
             if (isPaymentInscription) {
-              const newPaid = Math.max(0, (updatedInscription?.paid ?? 0) - paymentToDelete.amount);
+              const newPaid = Math.max(0, (updatedInscription?.paid ?? 0) - singleSettledToRevert);
               const newStatus = calculateAccountStatus(updatedInscription?.due ?? 0, newPaid);
               updatedInscription = {
                 due: updatedInscription?.due ?? 0,
@@ -3055,7 +3102,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 status: newStatus,
               };
             } else if (isPaymentEncadrement) {
-              const newPaid = Math.max(0, (updatedEncadrement?.paid ?? 0) - paymentToDelete.amount);
+              const newPaid = Math.max(0, (updatedEncadrement?.paid ?? 0) - singleSettledToRevert);
               const newStatus = calculateAccountStatus(updatedEncadrement?.due ?? 0, newPaid);
               updatedEncadrement = {
                 due: updatedEncadrement?.due ?? 0,
@@ -3094,7 +3141,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         let updatedPaymentStatus = student.paymentStatus;
 
         if (isPaymentInscription) {
-          const newPaid = Math.max(0, (updatedInscription?.paid ?? 0) - paymentToDelete.amount);
+          const newPaid = Math.max(0, (updatedInscription?.paid ?? 0) - singleSettledToRevert);
           const newStatus = calculateAccountStatus(updatedInscription?.due ?? 0, newPaid);
           updatedInscription = {
             due: updatedInscription?.due ?? 0,
@@ -3102,7 +3149,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             status: newStatus,
           };
         } else if (isPaymentEncadrement) {
-          const newPaid = Math.max(0, (updatedEncadrement?.paid ?? 0) - paymentToDelete.amount);
+          const newPaid = Math.max(0, (updatedEncadrement?.paid ?? 0) - singleSettledToRevert);
           const newStatus = calculateAccountStatus(updatedEncadrement?.due ?? 0, newPaid);
           updatedEncadrement = {
             due: updatedEncadrement?.due ?? 0,

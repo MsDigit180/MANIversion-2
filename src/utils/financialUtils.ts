@@ -84,6 +84,10 @@ function listYearMonthsBetween(startYM: string, endYM: string): string[] {
   return result;
 }
 
+export function getPaymentSettledAmount(amount?: number, discountAmount?: number): number {
+  return Math.max(0, Number(amount || 0)) + Math.max(0, Number(discountAmount || 0));
+}
+
 function getStudentEncadrementPaymentsByMonth(
   student: Partial<Student>,
   payments: PaymentReceipt[]
@@ -119,7 +123,7 @@ function getStudentEncadrementPaymentsByMonth(
           normalizeYearMonthString(item.coveredMonth) ||
           normalizeYearMonthString(item.notes) ||
           parentCovered;
-        addMonthAmount(itemMonth, Number(item.amount || 0));
+        addMonthAmount(itemMonth, getPaymentSettledAmount(item.amount, item.discountAmount));
       }
     } else if (isEncadrementCategory(p.category)) {
       const matchesId = Boolean(targetId && p.studentId && p.studentId === targetId);
@@ -128,7 +132,7 @@ function getStudentEncadrementPaymentsByMonth(
       );
       if (!matchesId && !matchesName) continue;
 
-      addMonthAmount(parentCovered, Number(p.amount || 0));
+      addMonthAmount(parentCovered, getPaymentSettledAmount(p.amount, p.discountAmount));
     }
   }
 
@@ -1195,7 +1199,7 @@ export function getStudentMonthlyPaymentMap(
           (item.studentId && studentById.has(item.studentId) ? item.studentId : undefined) ||
           (item.studentName ? studentIdByName.get(item.studentName.trim().toLowerCase()) : undefined) ||
           item.studentId;
-        addAmount(targetId, Number(item.amount || 0));
+        addAmount(targetId, getPaymentSettledAmount(item.amount, item.discountAmount));
       }
     } else if (isEncadrementCategory(p.category)) {
       if (parentCovered !== monthYYYYMM) continue;
@@ -1203,7 +1207,7 @@ export function getStudentMonthlyPaymentMap(
         (p.studentId && studentById.has(p.studentId) ? p.studentId : undefined) ||
         (p.studentName ? studentIdByName.get(p.studentName.trim().toLowerCase()) : undefined) ||
         p.studentId;
-      addAmount(targetId, Number(p.amount || 0));
+      addAmount(targetId, getPaymentSettledAmount(p.amount, p.discountAmount));
     }
   }
 

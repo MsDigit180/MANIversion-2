@@ -506,14 +506,52 @@ export const downloadReceiptPDF = async (
   doc.text(`Centre : ${campusName || 'Quartier Niamey 2000'}`, 110, 60);
 
   // 5. Tableau des montants
-  const receiptRows = [
-    [
-      receipt.category || "Frais d'encadrement",
-      formatPaymentCoveredMonthLabel(receipt),
-      receipt.paymentMethod || 'Espèces',
+  const discountAmount = Math.max(0, Number(receipt.discountAmount || 0));
+  const grossAmount =
+    receipt.grossAmount !== undefined
+      ? Number(receipt.grossAmount)
+      : Number(receipt.amount || 0) + discountAmount;
+  const hasDiscount = discountAmount > 0;
+
+  const receiptRows: string[][] =
+    receipt.isMultiStudent && Array.isArray(receipt.studentBreakdown) && receipt.studentBreakdown.length > 0
+      ? receipt.studentBreakdown.map((item) => [
+          `${item.studentName} (${item.level}) — ${item.category || 'Scolarité Mensuelle'}`,
+          formatPaymentCoveredMonthLabel(receipt),
+          receipt.paymentMethod || 'Espèces',
+          formatPdfFCFA(item.amount || 0),
+        ])
+      : [
+          [
+            receipt.category || "Frais d'encadrement",
+            formatPaymentCoveredMonthLabel(receipt),
+            receipt.paymentMethod || 'Espèces',
+            formatPdfFCFA(hasDiscount ? grossAmount : receipt.amount || 0),
+          ],
+        ];
+
+  if (hasDiscount) {
+    if (receipt.isMultiStudent) {
+      receiptRows.push([
+        'Sous-total Brut (Avant remise)',
+        '',
+        '',
+        formatPdfFCFA(grossAmount),
+      ]);
+    }
+    receiptRows.push([
+      `Remise accordée aux parents${receipt.discountReason ? ` (${receipt.discountReason})` : ''}`,
+      '',
+      '',
+      `-${formatPdfFCFA(discountAmount)}`,
+    ]);
+    receiptRows.push([
+      'TOTAL NET ENCAISSÉ',
+      '',
+      '',
       formatPdfFCFA(receipt.amount || 0),
-    ],
-  ];
+    ]);
+  }
 
   autoTable(doc, {
     startY: 73,

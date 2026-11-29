@@ -834,7 +834,15 @@ export const PaiementsTab: React.FC = () => {
                           </span>
                         </td>
                         <td className="py-3.5 px-4 text-right font-mono font-bold text-slate-900 dark:text-white tabular-nums">
-                          +{(pay?.amount ?? 0).toLocaleString()}
+                          <div>+{(pay?.amount ?? 0).toLocaleString()}</div>
+                          {(pay?.discountAmount ?? 0) > 0 && (
+                            <div
+                              className="mt-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-400"
+                              title={pay.discountReason || 'Remise accordée aux parents'}
+                            >
+                              Remise : -{(pay.discountAmount ?? 0).toLocaleString()} F
+                            </div>
+                          )}
                         </td>
                         <td className="py-3.5 px-4">
                           <div className="flex items-center gap-2">

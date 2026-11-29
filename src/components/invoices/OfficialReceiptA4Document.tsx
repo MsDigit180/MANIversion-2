@@ -57,6 +57,12 @@ export const OfficialReceiptA4Document: React.FC<OfficialReceiptA4DocumentProps>
   const isEncadrementPay = isEncadrementCategory(receipt.category);
   const coveredMonthKey = getPaymentCoveredMonthKey(receipt);
   const coveredMonthLabel = formatPaymentCoveredMonthLabel(receipt);
+  const discountAmount = Math.max(0, Number(receipt.discountAmount || 0));
+  const grossAmount =
+    receipt.grossAmount !== undefined
+      ? Number(receipt.grossAmount)
+      : Number(receipt.amount || 0) + discountAmount;
+  const hasDiscount = discountAmount > 0;
 
   return (
     <div
@@ -296,14 +302,39 @@ export const OfficialReceiptA4Document: React.FC<OfficialReceiptA4DocumentProps>
                   </td>
                   <td className="py-2 px-2.5 text-right align-middle font-mono tabular-nums font-bold text-slate-950 text-[11px]">
                     {(item?.amount ?? 0).toLocaleString()} FCFA
+                    {(item?.discountAmount ?? 0) > 0 && (
+                      <div className="text-[8px] font-semibold text-amber-700">
+                        Remise : -{(item?.discountAmount ?? 0).toLocaleString()} F
+                      </div>
+                    )}
                   </td>
                 </tr>
               ))}
             </tbody>
             <tfoot>
+              {hasDiscount && (
+                <>
+                  <tr className="border-t border-slate-300 bg-slate-50 text-slate-700 font-semibold">
+                    <td colSpan={4} className="py-1.5 px-2.5 text-right uppercase text-[8.5px] tracking-wider">
+                      Sous-total Brut (Avant remise) :
+                    </td>
+                    <td className="py-1.5 px-2.5 text-right font-mono tabular-nums text-[10.5px]">
+                      {grossAmount.toLocaleString()} FCFA
+                    </td>
+                  </tr>
+                  <tr className="bg-amber-50/80 text-amber-900 font-bold">
+                    <td colSpan={4} className="py-1.5 px-2.5 text-right uppercase text-[8.5px] tracking-wider">
+                      Remise accordée aux parents{receipt.discountReason ? ` (${receipt.discountReason})` : ''} :
+                    </td>
+                    <td className="py-1.5 px-2.5 text-right font-mono tabular-nums text-[10.5px] text-amber-800">
+                      -{discountAmount.toLocaleString()} FCFA
+                    </td>
+                  </tr>
+                </>
+              )}
               <tr className="border-t-2 border-slate-900 bg-slate-100 text-slate-950 font-bold">
                 <td colSpan={4} className="py-2 px-2.5 text-right uppercase text-[9px] tracking-wider">
-                  TOTAL GÉNÉRAL ENCAISSÉ :
+                  {hasDiscount ? 'TOTAL NET ENCAISSÉ :' : 'TOTAL GÉNÉRAL ENCAISSÉ :'}
                 </td>
                 <td className="py-2 px-2.5 text-right font-mono tabular-nums font-black text-[12.5px] text-emerald-950 bg-emerald-50/80">
                   {(receipt?.amount ?? 0).toLocaleString()} FCFA
@@ -358,14 +389,24 @@ export const OfficialReceiptA4Document: React.FC<OfficialReceiptA4DocumentProps>
                   </span>
                 </td>
                 <td className="py-2.5 px-3 text-right align-middle font-mono tabular-nums font-black text-slate-950 text-[12px]">
-                  {(receipt?.amount ?? 0).toLocaleString()} FCFA
+                  {(hasDiscount ? grossAmount : receipt?.amount ?? 0).toLocaleString()} FCFA
                 </td>
               </tr>
+              {hasDiscount && (
+                <tr className="bg-amber-50/60 text-amber-900">
+                  <td colSpan={3} className="py-1.5 px-3 text-right text-[9.5px] font-bold">
+                    Remise accordée aux parents{receipt.discountReason ? ` — ${receipt.discountReason}` : ''}
+                  </td>
+                  <td className="py-1.5 px-3 text-right font-mono tabular-nums font-bold text-[11px] text-amber-800">
+                    -{discountAmount.toLocaleString()} FCFA
+                  </td>
+                </tr>
+              )}
             </tbody>
             <tfoot>
               <tr className="border-t-2 border-slate-900 bg-slate-100 text-slate-950 font-bold">
                 <td colSpan={3} className="py-2 px-3 text-right uppercase text-[9px] tracking-wider">
-                  TOTAL REÇU & ENCAISSÉ :
+                  {hasDiscount ? 'TOTAL NET REÇU & ENCAISSÉ :' : 'TOTAL REÇU & ENCAISSÉ :'}
                 </td>
                 <td className="py-2 px-3 text-right font-mono tabular-nums font-black text-[12.5px] text-emerald-950 bg-emerald-50/80">
                   {(receipt?.amount ?? 0).toLocaleString()} FCFA
@@ -572,7 +613,9 @@ export const OfficialReceiptA4Document: React.FC<OfficialReceiptA4DocumentProps>
                 {(receipt?.amount ?? 0).toLocaleString()} FCFA
               </span>
               <span className="text-[7.5px] text-emerald-700 font-semibold block">
-                Règlement : {receipt.paymentMethod}
+                {hasDiscount
+                  ? `Remise : -${discountAmount.toLocaleString()} F · ${receipt.paymentMethod}`
+                  : `Règlement : ${receipt.paymentMethod}`}
               </span>
             </div>
 

@@ -324,7 +324,10 @@ export interface MultiStudentReceiptItem {
   level: string;
   category?: string;
   monthlyFee?: number;
-  amount: number; // in FCFA
+  grossAmount?: number; // Montant brut avant remise (FCFA)
+  discountAmount?: number; // Remise accordée sur cet item (FCFA)
+  discountReason?: string; // Motif de la remise
+  amount: number; // in FCFA (Montant net encaissé)
   previousPaid?: number;
   newPaid?: number;
   balanceRemaining?: number;
@@ -377,7 +380,10 @@ export interface PaymentReceipt {
   studentId?: string; // Foreign key linking to Student (optionnel si reçu groupé multi-élèves)
   studentName: string;
   category: 'Scolarité Mensuelle' | 'Inscription' | 'Frais Concours' | 'Fournitures' | string;
-  amount: number; // in FCFA (total encaissé)
+  grossAmount?: number; // Montant brut avant remise (FCFA)
+  discountAmount?: number; // Remise accordée aux parents (FCFA)
+  discountReason?: string; // Motif de la remise
+  amount: number; // in FCFA (total net encaissé en caisse)
   paymentMethod:
     | 'Espèces'
     | 'Airtel Money'
