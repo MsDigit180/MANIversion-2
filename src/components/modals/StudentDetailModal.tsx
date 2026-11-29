@@ -106,7 +106,9 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
   const currentMonthLabel = formatYYYYMMToFrench(currentMonthYYYYMM);
   const monthlyEncadrementPaid =
     getStudentMonthlyPaymentMap([student], studentPayments, currentMonthYYYYMM).get(student.id) || 0;
-  const encadrementSchedule = getStudentPaymentSchedule(student, new Date(), monthlyEncadrementPaid);
+  const encadrementSchedule = getStudentPaymentSchedule(student, new Date(), monthlyEncadrementPaid, {
+    payments: studentPayments,
+  });
   const inscriptionRemaining = getInscriptionBalance(student);
   const encadrementRemaining = isStopped
     ? 0
@@ -116,7 +118,8 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
     encadrementAccount?.status,
     student,
     'encadrement',
-    monthlyEncadrementPaid
+    monthlyEncadrementPaid,
+    studentPayments
   );
 
   // Séparation stricte des paiements par compte
@@ -327,7 +330,13 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                     )}
                   </div>
                   <div className="text-[9px] text-emerald-700/90 dark:text-emerald-400/80 mt-0.5">
-                    Début prest. : <strong className="font-mono">{encadrementSchedule.serviceStartDate}</strong> · Limite : <strong className="font-mono">{encadrementSchedule.overdueDate}</strong>
+                    Début prest. : <strong className="font-mono">{encadrementSchedule.serviceStartDate}</strong>
+                    {encadrementSchedule.cycleStartDate &&
+                    encadrementSchedule.cycleStartDate !== encadrementSchedule.serviceStartDate &&
+                    encadrementSchedule.paymentStatus !== 'A jour'
+                      ? <> · Cycle : <strong className="font-mono">{encadrementSchedule.cycleStartDate}</strong></>
+                      : null}{' '}
+                    · Limite : <strong className="font-mono">{encadrementSchedule.overdueDate}</strong>
                   </div>
                 </>
               )}

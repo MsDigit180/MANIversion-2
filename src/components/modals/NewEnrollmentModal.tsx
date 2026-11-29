@@ -23,6 +23,7 @@ export const NewEnrollmentModal: React.FC = () => {
     addStudent,
     updateStudent,
     addPayment,
+    payments,
     networkStatus,
     showToast,
   } = useApp();
@@ -168,16 +169,22 @@ export const NewEnrollmentModal: React.FC = () => {
       const encPaid = Number(initialTuition || 0);
       const encStatus = calculateAccountStatus(encDue, encPaid);
       const formattedServiceStartDate = formatISODateToFrench(serviceStartDate);
-      const paymentSchedule = getStudentPaymentSchedule({
-        serviceStartDate: formattedServiceStartDate,
-        monthlyFee: encDue,
-        paidAmount: encPaid,
-        encadrement: {
-          due: encDue,
-          paid: encPaid,
-          status: encStatus,
+      const paymentSchedule = getStudentPaymentSchedule(
+        {
+          ...(editingStudent || {}),
+          serviceStartDate: formattedServiceStartDate,
+          monthlyFee: encDue,
+          paidAmount: encPaid,
+          encadrement: {
+            due: encDue,
+            paid: encPaid,
+            status: encStatus,
+          },
         },
-      });
+        new Date(),
+        editingStudent ? undefined : encPaid,
+        editingStudent ? { payments: payments || [] } : undefined
+      );
 
       if (editingStudent) {
         await updateStudent(editingStudent.id, {
@@ -593,16 +600,22 @@ export const NewEnrollmentModal: React.FC = () => {
 
           {/* DATE DE DÉBUT DE PRESTATION & CALCUL AUTOMATIQUE DES DÉLAIS (30J + 2 SEMAINES) */}
           {(() => {
-            const previewSchedule = getStudentPaymentSchedule({
-              serviceStartDate: formatISODateToFrench(serviceStartDate),
-              monthlyFee,
-              paidAmount: initialTuition,
-              encadrement: {
-                due: monthlyFee,
-                paid: initialTuition,
-                status: calculateAccountStatus(monthlyFee, initialTuition),
+            const previewSchedule = getStudentPaymentSchedule(
+              {
+                ...(editingStudent || {}),
+                serviceStartDate: formatISODateToFrench(serviceStartDate),
+                monthlyFee,
+                paidAmount: initialTuition,
+                encadrement: {
+                  due: monthlyFee,
+                  paid: initialTuition,
+                  status: calculateAccountStatus(monthlyFee, initialTuition),
+                },
               },
-            });
+              new Date(),
+              editingStudent ? undefined : initialTuition,
+              editingStudent ? { payments: payments || [] } : undefined
+            );
             return (
               <div className="p-3.5 rounded-xl bg-slate-800/70 border border-slate-700 space-y-2.5">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
@@ -770,16 +783,22 @@ export const NewEnrollmentModal: React.FC = () => {
                     Reste dû : {Math.max(0, monthlyFee - initialTuition).toLocaleString()} FCFA
                   </span>
                   {(() => {
-                    const liveSched = getStudentPaymentSchedule({
-                      serviceStartDate: formatISODateToFrench(serviceStartDate),
-                      monthlyFee,
-                      paidAmount: initialTuition,
-                      encadrement: {
-                        due: monthlyFee,
-                        paid: initialTuition,
-                        status: calculateAccountStatus(monthlyFee, initialTuition),
+                    const liveSched = getStudentPaymentSchedule(
+                      {
+                        ...(editingStudent || {}),
+                        serviceStartDate: formatISODateToFrench(serviceStartDate),
+                        monthlyFee,
+                        paidAmount: initialTuition,
+                        encadrement: {
+                          due: monthlyFee,
+                          paid: initialTuition,
+                          status: calculateAccountStatus(monthlyFee, initialTuition),
+                        },
                       },
-                    });
+                      new Date(),
+                      editingStudent ? undefined : initialTuition,
+                      editingStudent ? { payments: payments || [] } : undefined
+                    );
                     const pillClass =
                       liveSched.paymentStatus === 'A jour'
                         ? 'bg-emerald-500/20 text-emerald-300'

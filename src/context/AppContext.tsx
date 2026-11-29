@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useRef } from 'react';
 import {
   Student,
   PaymentReceipt,
@@ -408,6 +408,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [students, setStudents] = useState<Student[]>([]);
   const [payments, setPayments] = useState<PaymentReceipt[]>([]);
+  const paymentsRef = useRef<PaymentReceipt[]>([]);
   const [exams, setExams] = useState<ExamApplication[]>([]);
   const [tutors, setTutors] = useState<Tutor[]>([]);
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
@@ -523,13 +524,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 encadrement: encad,
                 monthlyFee: encad.due,
                 paidAmount: encad.paid,
-                paymentStatus: computeStudentPaymentStatus({
-                  ...sData,
-                  inscription: insc,
-                  encadrement: encad,
-                  monthlyFee: encad.due,
-                  paidAmount: encad.paid,
-                }),
+                paymentStatus: computeStudentPaymentStatus(
+                  {
+                    ...sData,
+                    inscription: insc,
+                    encadrement: encad,
+                    monthlyFee: encad.due,
+                    paidAmount: encad.paid,
+                  },
+                  new Date(),
+                  paymentsRef.current
+                ),
               };
               list.push(normalizedStudent);
             });
@@ -548,6 +553,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             snapshot.forEach((docSnap) => {
               list.push(docSnap.data() as PaymentReceipt);
             });
+            paymentsRef.current = list;
             setPayments(list);
           },
           (err) => handleFirestoreError(err, OperationType.GET, COLLECTIONS.PAYMENTS)
@@ -889,10 +895,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast('Utilisateur mis à jour avec succès.', 'success');
   };
 
+  useEffect(() => {
+    paymentsRef.current = payments;
+    setStudents((prev) => {
+      let changed = false;
+      const next = prev.map((s) => {
+        const recomputed = computeStudentPaymentStatus(s, new Date(), payments);
+        if (s.paymentStatus !== recomputed) {
+          changed = true;
+          return { ...s, paymentStatus: recomputed };
+        }
+        return s;
+      });
+      return changed ? next : prev;
+    });
+  }, [payments]);
+
   const updateStudent = async (id: string, data: Partial<Student>) => {
     const existing = students.find((s) => s.id === id);
     const merged: Partial<Student> = existing ? { ...existing, ...data } : data;
-    const recomputedStatus = computeStudentPaymentStatus(merged);
+    const recomputedStatus = computeStudentPaymentStatus(merged, new Date(), payments);
     const finalPayload: Partial<Student> = {
       ...data,
       paymentStatus: recomputedStatus,
@@ -2322,13 +2344,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       paid: initialEncadrementPaid,
       status: encadrementStatus,
     };
-    const computedPaymentStatus = computeStudentPaymentStatus({
-      ...studentData,
-      serviceStartDate: resolvedServiceStartDate,
-      monthlyFee: initialEncadrementDue,
-      paidAmount: initialEncadrementPaid,
-      encadrement: encadrementAccount,
-    });
+    const computedPaymentStatus = computeStudentPaymentStatus(
+      {
+        ...studentData,
+        serviceStartDate: resolvedServiceStartDate,
+        monthlyFee: initialEncadrementDue,
+        paidAmount: initialEncadrementPaid,
+        encadrement: encadrementAccount,
+      },
+      new Date(),
+      payments
+    );
 
     const newStudent: Student = {
       ...studentData,
@@ -2589,11 +2615,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 status: newStatus,
               };
               updatedPaidAmount = newPaid;
-              updatedPaymentStatus = computeStudentPaymentStatus({
-                ...s,
-                paidAmount: newPaid,
-                encadrement: updatedEncadrement,
-              });
+              updatedPaymentStatus = computeStudentPaymentStatus(
+                {
+                  ...s,
+                  paidAmount: newPaid,
+                  encadrement: updatedEncadrement,
+                },
+                new Date(),
+                [newPayment, ...payments]
+              );
             }
 
             return {
@@ -2639,11 +2669,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             status: newStatus,
           };
           updatedPaidAmount = newPaid;
-          updatedPaymentStatus = computeStudentPaymentStatus({
-            ...student,
-            paidAmount: newPaid,
-            encadrement: updatedEncadrement,
-          });
+          updatedPaymentStatus = computeStudentPaymentStatus(
+            {
+              ...student,
+              paidAmount: newPaid,
+              encadrement: updatedEncadrement,
+            },
+            new Date(),
+            [newPayment, ...payments]
+          );
         }
 
         writes.push(
@@ -2769,11 +2803,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               status: newStatus,
             };
             updatedPaidAmount = newPaid;
-            updatedPaymentStatus = computeStudentPaymentStatus({
-              ...s,
-              paidAmount: newPaid,
-              encadrement: updatedEncadrement,
-            });
+            updatedPaymentStatus = computeStudentPaymentStatus(
+              {
+                ...s,
+                paidAmount: newPaid,
+                encadrement: updatedEncadrement,
+              },
+              new Date(),
+              [newPayment, ...payments]
+            );
           }
 
           const shouldReactivate = data.autoReactivate && s.tutoringStatus !== 'Actif';
@@ -2825,11 +2863,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             status: newStatus,
           };
           updatedPaidAmount = newPaid;
-          updatedPaymentStatus = computeStudentPaymentStatus({
-            ...student,
-            paidAmount: newPaid,
-            encadrement: updatedEncadrement,
-          });
+          updatedPaymentStatus = computeStudentPaymentStatus(
+            {
+              ...student,
+              paidAmount: newPaid,
+              encadrement: updatedEncadrement,
+            },
+            new Date(),
+            [newPayment, ...payments]
+          );
         }
 
         const shouldReactivate = data.autoReactivate && student.tutoringStatus !== 'Actif';
@@ -2919,11 +2961,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 status: newStatus,
               };
               updatedPaidAmount = newPaid;
-              updatedPaymentStatus = computeStudentPaymentStatus({
-                ...s,
-                paidAmount: newPaid,
-                encadrement: updatedEncadrement,
-              });
+              updatedPaymentStatus = computeStudentPaymentStatus(
+                {
+                  ...s,
+                  paidAmount: newPaid,
+                  encadrement: updatedEncadrement,
+                },
+                new Date(),
+                payments.filter((p) => p.id !== paymentId)
+              );
             }
 
             return {
@@ -2966,11 +3012,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               status: newStatus,
             };
             updatedPaidAmount = newPaid;
-            updatedPaymentStatus = computeStudentPaymentStatus({
-              ...student,
-              paidAmount: newPaid,
-              encadrement: updatedEncadrement,
-            });
+            updatedPaymentStatus = computeStudentPaymentStatus(
+              {
+                ...student,
+                paidAmount: newPaid,
+                encadrement: updatedEncadrement,
+              },
+              new Date(),
+              payments.filter((p) => p.id !== paymentId)
+            );
           }
 
           writes.push(
@@ -3013,11 +3063,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 status: newStatus,
               };
               updatedPaidAmount = newPaid;
-              updatedPaymentStatus = computeStudentPaymentStatus({
-                ...s,
-                paidAmount: newPaid,
-                encadrement: updatedEncadrement,
-              });
+              updatedPaymentStatus = computeStudentPaymentStatus(
+                {
+                  ...s,
+                  paidAmount: newPaid,
+                  encadrement: updatedEncadrement,
+                },
+                new Date(),
+                payments.filter((p) => p.id !== paymentId)
+              );
             }
 
             return {
@@ -3056,11 +3110,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             status: newStatus,
           };
           updatedPaidAmount = newPaid;
-          updatedPaymentStatus = computeStudentPaymentStatus({
-            ...student,
-            paidAmount: newPaid,
-            encadrement: updatedEncadrement,
-          });
+          updatedPaymentStatus = computeStudentPaymentStatus(
+            {
+              ...student,
+              paidAmount: newPaid,
+              encadrement: updatedEncadrement,
+            },
+            new Date(),
+            payments.filter((p) => p.id !== paymentId)
+          );
         }
 
         writes.push(

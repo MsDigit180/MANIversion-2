@@ -156,7 +156,9 @@ export const InscriptionsTab: React.FC = () => {
       studentPromo === promotionFilter;
 
     const monthlyPaid = monthlyPaidMap.get(stu.id) || 0;
-    const paymentSchedule = getStudentPaymentSchedule(stu, new Date(), monthlyPaid);
+    const paymentSchedule = getStudentPaymentSchedule(stu, new Date(), monthlyPaid, {
+      payments: payments || [],
+    });
     const matchesPaymentStatus =
       statusFilter === 'all' ||
       (stu.tutoringStatus === 'Actif' && paymentSchedule.paymentStatus === statusFilter);
@@ -768,9 +770,17 @@ export const InscriptionsTab: React.FC = () => {
                   const inscAcc = getInscriptionAccount(stu);
                   const encadAcc = getEncadrementAccount(stu);
                   const monthlyPaid = monthlyPaidMap.get(stu.id) || 0;
-                  const paymentSchedule = getStudentPaymentSchedule(stu, new Date(), monthlyPaid);
+                  const paymentSchedule = getStudentPaymentSchedule(stu, new Date(), monthlyPaid, {
+                    payments: payments || [],
+                  });
                   const inscBadge = getAccountStatusBadgeInfo(inscAcc.status, 'inscription');
-                  const encadBadge = getAccountStatusBadgeInfo(encadAcc.status, 'encadrement', stu, monthlyPaid);
+                  const encadBadge = getAccountStatusBadgeInfo(
+                    encadAcc.status,
+                    'encadrement',
+                    stu,
+                    monthlyPaid,
+                    payments || []
+                  );
                   const inscRemaining = Math.max(0, (inscAcc?.due ?? 10000) - (inscAcc?.paid ?? 0));
                   const encadRemaining = Math.max(0, (encadAcc?.due ?? stu.monthlyFee) - (encadAcc?.paid ?? 0));
 
@@ -896,6 +906,14 @@ export const InscriptionsTab: React.FC = () => {
                         <div className="text-[10.5px] font-mono text-indigo-700 dark:text-indigo-300 font-semibold mt-0.5">
                           Début prest. : {paymentSchedule.serviceStartDate}
                         </div>
+                        {paymentSchedule.cycleStartDate &&
+                          paymentSchedule.cycleStartDate !== paymentSchedule.serviceStartDate &&
+                          stu.tutoringStatus === 'Actif' &&
+                          paymentSchedule.paymentStatus !== 'A jour' && (
+                            <div className="text-[9.5px] font-mono text-slate-600 dark:text-slate-300 mt-0.5">
+                              Cycle ({paymentSchedule.cycleMonthLabel}) : {paymentSchedule.cycleStartDate}
+                            </div>
+                          )}
                         <div className="text-[9.5px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
                           {stu.tutoringStatus !== 'Actif'
                             ? 'Hors recouvrement (Arrêt)'

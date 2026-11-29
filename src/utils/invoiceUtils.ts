@@ -31,11 +31,6 @@ export function generateMonthlyInvoices(
   const issueDate = `01/${monthStr}/${yearStr}`;
   const dueDate = `${String(dueDateDay).padStart(2, '0')}/${monthStr}/${yearStr}`;
 
-  // Date actuelle pour détecter les retards sur le mois facturé
-  const dueDateTime = new Date(`${yearStr}-${monthStr}-${String(dueDateDay).padStart(2, '0')}T23:59:59`);
-  const isPastDue = today > dueDateTime;
-  const isEarlierMonth = targetMonth < getCurrentYearMonth(today);
-
   // Exclure systématiquement les élèves déjà en arrêt du recouvrement mensuel
   const eligibleStudents = (students || []).filter((st) => st && st.tutoringStatus === 'Actif');
 
@@ -83,13 +78,16 @@ export function generateMonthlyInvoices(
       const netDue = Math.max(0, totalMonthlyFee - totalPaid);
 
       const hasOverdueStudent = fam.students.some((st) =>
-        getStudentPaymentSchedule(st, today, getFeePaidForMonth(st)).isOverdue
+        getStudentPaymentSchedule(st, today, getFeePaidForMonth(st), {
+          payments,
+          targetMonthYYYYMM: targetMonth,
+        }).isOverdue
       );
 
       let status: MonthlyInvoice['status'] = 'En attente';
       if (totalPaid >= totalMonthlyFee && totalMonthlyFee > 0) {
         status = 'Payée';
-      } else if (isPastDue && netDue > 0 && (isEarlierMonth || hasOverdueStudent)) {
+      } else if (netDue > 0 && hasOverdueStudent) {
         status = 'En retard';
       } else if (totalPaid > 0) {
         status = 'Partielle';
@@ -146,12 +144,15 @@ export function generateMonthlyInvoices(
       const totalPaid = feePaid;
       const netDue = remaining;
 
-      const studentSchedule = getStudentPaymentSchedule(st, today, feePaid);
+      const studentSchedule = getStudentPaymentSchedule(st, today, feePaid, {
+        payments,
+        targetMonthYYYYMM: targetMonth,
+      });
 
       let status: MonthlyInvoice['status'] = 'En attente';
       if (totalPaid >= totalMonthlyFee && totalMonthlyFee > 0) {
         status = 'Payée';
-      } else if (isPastDue && netDue > 0 && (isEarlierMonth || studentSchedule.isOverdue)) {
+      } else if (netDue > 0 && studentSchedule.isOverdue) {
         status = 'En retard';
       } else if (totalPaid > 0) {
         status = 'Partielle';
@@ -225,9 +226,16 @@ export function generateSingleStudentInvoice(
     },
   ];
 
+  const studentSchedule = getStudentPaymentSchedule(student, today, feePaid, {
+    payments,
+    targetMonthYYYYMM: targetMonth,
+  });
+
   let status: MonthlyInvoice['status'] = 'En attente';
   if (feePaid >= feeDue && feeDue > 0) {
     status = 'Payée';
+  } else if (remaining > 0 && studentSchedule.isOverdue) {
+    status = 'En retard';
   } else if (feePaid > 0) {
     status = 'Partielle';
   }

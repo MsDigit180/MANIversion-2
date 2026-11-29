@@ -17,6 +17,7 @@ export const StopTutoringModal: React.FC = () => {
     setSelectedStudentForStop,
     stopStudentTutoring,
     resumeStudentTutoring,
+    payments,
   } = useApp();
 
   const [stopType, setStopType] = useState<'demand' | 'unpaid'>('demand');
@@ -29,7 +30,9 @@ export const StopTutoringModal: React.FC = () => {
 
   React.useEffect(() => {
     if (selectedStudentForStop) {
-      const schedule = getStudentPaymentSchedule(selectedStudentForStop);
+      const schedule = getStudentPaymentSchedule(selectedStudentForStop, new Date(), undefined, {
+        payments: payments || [],
+      });
       const isUnpaid =
         selectedStudentForStop.tutoringStatus === 'Arrêté (Défaut de paiement)' ||
         schedule.isOverdue;
@@ -46,7 +49,7 @@ export const StopTutoringModal: React.FC = () => {
           new Date().toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' })
       );
     }
-  }, [selectedStudentForStop]);
+  }, [selectedStudentForStop, payments]);
 
   if (!isStopTutoringModalOpen || !selectedStudentForStop) return null;
 
