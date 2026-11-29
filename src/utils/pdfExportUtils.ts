@@ -7,6 +7,12 @@ import { formatReceiptPaymentDate, formatSessionHours, parseFlexibleDate } from 
 import { calculateTutorWeeklySessions } from './tutorAssignmentValidation';
 import { extractTutoringGroups } from './groupUtils';
 import {
+  DAYS_OF_WEEK,
+  sortTutorSessions,
+  calculateScheduledWeeklyStats,
+  calculateSlotDurationHours,
+} from './tutorScheduleUtils';
+import {
   ConsolidatedExpenseItem,
   TreasurySummary,
   formatPaymentCoveredMonthLabel,
@@ -1698,4 +1704,264 @@ export const downloadOperationsFeedPDF = async (
   const filename = generateUniqueDocumentFileName('flux_operations', title);
   doc.save(filename);
 };
+
+// ============================================================================
+// 10. TÉLÉCHARGEMENT PDF : EMPLOI DU TEMPS HEBDOMADAIRE D'UN ENCADREUR
+// ============================================================================
+export const downloadTutorTimetablePDF = async (
+  tutor: Tutor,
+  campusName?: string
+) => {
+  const doc = new jsPDF({
+    orientation: 'landscape',
+    unit: 'mm',
+    format: 'a4',
+  });
+
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const logoDataUrl = await getLogoDataUrl();
+  const dateStr = new Date().toLocaleDateString('fr-FR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+
+  const sortedSessions = sortTutorSessions(tutor.sessions || []);
+  const stats = calculateScheduledWeeklyStats(sortedSessions);
+
+  const metaLine = `Édité le : ${dateStr} · Encadreur : ${(tutor.fullName || '').toUpperCase()} (${
+    tutor.matricule || 'N/A'
+  }) · ${stats.activeSlotsCount} créneau(x) actif(s) · ${formatSessionHours(stats.totalHours)} / semaine${
+    campusName ? ` · Centre : ${campusName}` : ''
+  }`;
+
+  drawOfficialHeader(
+    doc,
+    logoDataUrl,
+    `EMPLOI DU TEMPS HEBDOMADAIRE — ${(tutor.fullName || 'ENCADREUR').toUpperCase()}`,
+    metaLine,
+    { orientation: 'landscape' }
+  );
+
+  // Cartouche récapitulatif de l'encadreur
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(203, 213, 225);
+  doc.roundedRect(14, 38, pageWidth - 28, 18, 2, 2, 'FD');
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.setTextColor(30, 27, 75);
+  doc.text(`Encadreur : ${tutor.fullName || '-'}`, 18, 44);
+  doc.text(`Matricule : ${tutor.matricule || '-'}`, 105, 44);
+  doc.text(`Téléphone : ${tutor.phone || '-'}`, 175, 44);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(71, 85, 105);
+  const subjectsText =
+    Array.isArray(tutor.subjects) && tutor.subjects.length > 0
+      ? tutor.subjects.join(', ')
+      : 'Polyvalent';
+  doc.text(`Matières : ${subjectsText}`, 18, 50.5);
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(5, 122, 85);
+  doc.text(
+    `Volume planifié : ${stats.activeSlotsCount} séance(s) · ${formatSessionHours(stats.totalHours)} / sem. (${stats.activeDaysCount} jour(s))`,
+    175,
+    50.5
+  );
+
+  const tableData: string[][] =
+    sortedSessions.length > 0
+      ? sortedSessions.map((slot, index) => {
+          const duration =
+            typeof slot.durationHours === 'number' && slot.durationHours > 0
+              ? slot.durationHours
+              : calculateSlotDurationHours(slot.startTime, slot.endTime);
+
+          const targetLabel = slot.groupName
+            ? `Groupe : ${slot.groupName}`
+            : slot.studentName || 'Élève';
+
+          return [
+            (index + 1).toString(),
+            slot.dayOfWeek || 'Non défini',
+            `${slot.startTime || '--:--'} - ${slot.endTime || '--:--'}`,
+            formatSessionHours(duration),
+            targetLabel,
+            slot.studentLevel || '-',
+            slot.subject || '-',
+            slot.location || 'Centre CAS-MANI',
+            slot.status || 'Planifiée',
+            slot.notes || '-',
+          ];
+        })
+      : [
+          [
+            '-',
+            'Aucun créneau',
+            '-',
+            '0h',
+            "Aucun cours planifié pour le moment dans l'emploi du temps.",
+            '-',
+            '-',
+            '-',
+            '-',
+            '-',
+          ],
+        ];
+
+  if (sortedSessions.length > 0) {
+    tableData.push([
+      '',
+      'TOTAL HEBDO',
+      `${stats.activeDaysCount} jour(s) actif(s)`,
+      formatSessionHours(stats.totalHours),
+      `${stats.activeSlotsCount} créneau(x) actif(s) (hors annulés)`,
+      '',
+      '',
+      '',
+      '',
+      '',
+    ]);
+  }
+
+  autoTable(doc, {
+    startY: 60,
+    head: [
+      [
+        'N°',
+        'Jour',
+        'Horaire',
+        'Durée',
+        'Élève / Groupe',
+        'Niveau',
+        'Matière',
+        'Lieu / Modalité',
+        'Statut',
+        'Observations',
+      ],
+    ],
+    body: tableData,
+    theme: 'grid',
+    styles: {
+      font: 'helvetica',
+      fontSize: 7.5,
+      cellPadding: 2.2,
+      textColor: [30, 41, 59],
+      lineColor: [203, 213, 225],
+      lineWidth: 0.1,
+      overflow: 'linebreak',
+    },
+    headStyles: {
+      fillColor: [30, 27, 75],
+      textColor: [255, 255, 255],
+      fontStyle: 'bold',
+      fontSize: 8,
+    },
+    columnStyles: {
+      0: { cellWidth: 9, halign: 'center' },
+      1: { cellWidth: 23, fontStyle: 'bold' },
+      2: { cellWidth: 27, fontStyle: 'bold', halign: 'center' },
+      3: { cellWidth: 18, halign: 'center' },
+      4: { cellWidth: 48, fontStyle: 'bold' },
+      5: { cellWidth: 24 },
+      6: { cellWidth: 32 },
+      7: { cellWidth: 32 },
+      8: { cellWidth: 21, halign: 'center' },
+      9: { cellWidth: 35 },
+    },
+    alternateRowStyles: {
+      fillColor: [248, 250, 252],
+    },
+    didParseCell: (hookData) => {
+      if (
+        sortedSessions.length > 0 &&
+        hookData.row.index === tableData.length - 1 &&
+        hookData.section === 'body'
+      ) {
+        hookData.cell.styles.fillColor = [238, 242, 255];
+        hookData.cell.styles.fontStyle = 'bold';
+        hookData.cell.styles.textColor = [30, 27, 75];
+      }
+    },
+    margin: { left: 14, right: 14, bottom: 16 },
+  });
+
+  // Synthèse rapide par jour de la semaine si la place le permet
+  let currentY = (doc as any).lastAutoTable ? (doc as any).lastAutoTable.finalY + 8 : 130;
+
+  if (sortedSessions.length > 0) {
+    if (currentY + 26 > pageHeight - 16) {
+      doc.addPage();
+      currentY = 20;
+    }
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(30, 27, 75);
+    doc.text('RÉPARTITION JOURNALIÈRE :', 14, currentY);
+
+    const dayRow = DAYS_OF_WEEK.map((day) => {
+      const daySlots = sortedSessions.filter(
+        (s) => (s.dayOfWeek || '').toLowerCase() === day.toLowerCase() && s.status !== 'Annulée'
+      );
+      if (daySlots.length === 0) return 'Repos / Libre';
+      return daySlots
+        .map((s) => `${s.startTime}-${s.endTime}\n${s.groupName || s.studentName} (${s.subject})`)
+        .join('\n\n');
+    });
+
+    autoTable(doc, {
+      startY: currentY + 3,
+      head: [DAYS_OF_WEEK as unknown as string[]],
+      body: [dayRow],
+      theme: 'grid',
+      styles: {
+        font: 'helvetica',
+        fontSize: 6.8,
+        cellPadding: 2,
+        textColor: [30, 41, 59],
+        lineColor: [203, 213, 225],
+        lineWidth: 0.1,
+        valign: 'top',
+      },
+      headStyles: {
+        fillColor: [67, 56, 202],
+        textColor: [255, 255, 255],
+        fontStyle: 'bold',
+        fontSize: 7.5,
+        halign: 'center',
+      },
+      margin: { left: 14, right: 14, bottom: 16 },
+    });
+
+    currentY = (doc as any).lastAutoTable ? (doc as any).lastAutoTable.finalY + 8 : currentY + 24;
+  }
+
+  // Bloc Signatures
+  if (currentY + 18 > pageHeight - 12) {
+    doc.addPage();
+    currentY = 24;
+  }
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  doc.setTextColor(51, 65, 85);
+  doc.text("Signature de l'Encadreur :", 18, currentY);
+  doc.text('La Direction Pédagogique CAS-MANI (Visa & Cachet) :', pageWidth - 105, currentY);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.5);
+  doc.setTextColor(100, 116, 139);
+  doc.text('Lu et approuvé le : ____/____/________', 18, currentY + 10);
+  doc.text('Cachet & Signature : ___________________________', pageWidth - 105, currentY + 10);
+
+  applyPageFooters(doc);
+
+  const filename = generateUniqueDocumentFileName('emploi_du_temps', tutor.fullName || 'encadreur');
+  doc.save(filename);
+};
+
 

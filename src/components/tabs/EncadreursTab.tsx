@@ -20,14 +20,28 @@ import {
   Layers,
   Download,
   Wallet,
+  CalendarDays,
+  FileSpreadsheet,
+  MapPin,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { Tutor, Student } from '../../types';
 import { NewEncadreurModal } from '../modals/NewEncadreurModal';
 import { ConfirmDeleteModal } from '../modals/ConfirmDeleteModal';
 import { AssignTutorToGroupModal } from '../modals/AssignTutorToGroupModal';
+import { TutorScheduleModal } from '../modals/TutorScheduleModal';
 import { OfficialAssignmentTableA4Document } from '../encadreurs/OfficialAssignmentTableA4Document';
-import { downloadTutorAssignmentPDF } from '../../utils/pdfExportUtils';
+import {
+  downloadTutorAssignmentPDF,
+  downloadTutorTimetablePDF,
+} from '../../utils/pdfExportUtils';
+import {
+  DAYS_OF_WEEK,
+  sortTutorSessions,
+  calculateScheduledWeeklyStats,
+  calculateSlotDurationHours,
+  downloadTutorTimetableCSV,
+} from '../../utils/tutorScheduleUtils';
 import {
   formatSessionHours,
   calculateWeeklyHours,
@@ -63,7 +77,7 @@ export const EncadreursTab: React.FC = () => {
     campus,
   } = useApp();
 
-  const [activeView, setActiveView] = useState<'annuaire' | 'planning' | 'salaires'>('annuaire');
+  const [activeView, setActiveView] = useState<'annuaire' | 'planning' | 'emploi_du_temps' | 'salaires'>('annuaire');
   const [search, setSearch] = useState('');
   const [genderFilter, setGenderFilter] = useState<string>('all');
   const [levelFilter, setLevelFilter] = useState<string>('all');
@@ -76,6 +90,8 @@ export const EncadreursTab: React.FC = () => {
   const [tutorToDelete, setTutorToDelete] = useState<Tutor | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [tutorForGroupAssignment, setTutorForGroupAssignment] = useState<Tutor | null>(null);
+  const [scheduleModalTutor, setScheduleModalTutor] = useState<Tutor | null>(null);
+  const [selectedTimetableTutorId, setSelectedTimetableTutorId] = useState<string>('');
   const [showPdfPreview, setShowPdfPreview] = useState(false);
 
   const safeTutors = tutors || [];
@@ -213,6 +229,38 @@ export const EncadreursTab: React.FC = () => {
     }
   };
 
+  const handleDownloadTutorPDF = async (tutor: Tutor) => {
+    try {
+      showToast(`Génération de l'emploi du temps PDF pour ${tutor.fullName}...`, 'info');
+      await downloadTutorTimetablePDF(tutor, campus);
+      showToast('Emploi du temps téléchargé en PDF avec succès.', 'success');
+    } catch (err) {
+      console.error('Error downloading tutor timetable PDF:', err);
+      showToast('Erreur lors de la génération du PDF.', 'warning');
+    }
+  };
+
+  const handleDownloadTutorCSV = (tutor: Tutor) => {
+    const slots = sortTutorSessions(tutor.sessions || []);
+    if (slots.length === 0) {
+      showToast(`Aucun créneau dans l'emploi du temps de ${tutor.fullName}. Ajoutez d'abord des séances.`, 'warning');
+      return;
+    }
+    try {
+      downloadTutorTimetableCSV({ ...tutor, sessions: slots });
+      showToast('Emploi du temps téléchargé en CSV avec succès.', 'success');
+    } catch (err) {
+      console.error('Error downloading tutor timetable CSV:', err);
+      showToast('Erreur lors de la génération du fichier CSV.', 'warning');
+    }
+  };
+
+  const activeTimetableTutor =
+    safeTutors.find((t) => t.id === selectedTimetableTutorId) ||
+    filteredTutors[0] ||
+    safeTutors[0] ||
+    null;
+
   return (
     <div className="space-y-6">
       {/* Top KPI Cards with Deduced Volume Horaire (1 séance = 1h 30mn) */}
@@ -284,7 +332,18 @@ export const EncadreursTab: React.FC = () => {
             }`}
           >
             <Calendar className="h-4 w-4" />
-            <span>Tableau de Planification des Séances & Affectations Matières</span>
+            <span>Planification & Matières</span>
+          </button>
+          <button
+            onClick={() => setActiveView('emploi_du_temps')}
+            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
+              activeView === 'emploi_du_temps'
+                ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <CalendarDays className="h-4 w-4" />
+            <span>Emplois du Temps</span>
           </button>
           <button
             onClick={() => setActiveView('salaires')}
@@ -362,7 +421,7 @@ export const EncadreursTab: React.FC = () => {
             <input
               type="text"
               placeholder={
-                activeView === 'annuaire'
+                activeView === 'annuaire' || activeView === 'emploi_du_temps'
                   ? 'Rechercher encadreur par nom, matière, matricule...'
                   : 'Rechercher élève par nom, niveau, matière...'
               }
@@ -372,7 +431,7 @@ export const EncadreursTab: React.FC = () => {
             />
           </div>
 
-          {activeView === 'annuaire' && (
+          {(activeView === 'annuaire' || activeView === 'emploi_du_temps') && (
             <select
               value={genderFilter}
               onChange={(e) => setGenderFilter(e.target.value)}
@@ -411,7 +470,7 @@ export const EncadreursTab: React.FC = () => {
         </div>
 
         <div className="text-xs font-mono text-slate-500 dark:text-slate-400">
-          {activeView === 'annuaire' ? (
+          {activeView === 'annuaire' || activeView === 'emploi_du_temps' ? (
             <span>{filteredTutors.length} encadreur(s) affiché(s)</span>
           ) : (
             <span>{filteredStudentsForPlanning.length} dossier(s) en planification</span>
@@ -605,7 +664,20 @@ export const EncadreursTab: React.FC = () => {
                         </td>
 
                         <td className="py-3 px-4 text-right">
-                          <div className="flex items-center justify-end gap-2">
+                          <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                            <button
+                              onClick={() => setScheduleModalTutor(tutor)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-sky-200 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-900/60 transition-colors text-[11px] font-semibold cursor-pointer"
+                              title="Créer, consulter et exporter l'emploi du temps (PDF / CSV)"
+                            >
+                              <CalendarDays className="h-3 w-3" />
+                              <span>
+                                Emploi du temps
+                                {(tutor.sessions || []).filter((s) => s.status !== 'Annulée').length > 0
+                                  ? ` (${(tutor.sessions || []).filter((s) => s.status !== 'Annulée').length})`
+                                  : ''}
+                              </span>
+                            </button>
                             <button
                               onClick={() => handleOpenAssignModalForTutor(tutor)}
                               className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 transition-colors text-[11px] font-semibold cursor-pointer"
@@ -948,6 +1020,288 @@ export const EncadreursTab: React.FC = () => {
         </div>
       )}
 
+      {/* VUE 4 : EMPLOIS DU TEMPS HEBDOMADAIRES DES ENCADREURS */}
+      {activeView === 'emploi_du_temps' && (
+        <div className="space-y-5">
+          {safeTutors.length === 0 ? (
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-12 text-center text-slate-400">
+              Aucun encadreur enregistré. Créez d&apos;abord un encadreur dans l&apos;annuaire.
+            </div>
+          ) : (
+            <>
+              {/* Selected Tutor Timetable Card */}
+              {activeTimetableTutor && (() => {
+                const sortedSlots = sortTutorSessions(activeTimetableTutor.sessions || []);
+                const stats = calculateScheduledWeeklyStats(sortedSlots);
+                const expectedQuota = getTutorHours(activeTimetableTutor);
+
+                return (
+                  <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-sm overflow-hidden">
+                    {/* Selector + Export Bar */}
+                    <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-850 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                        <div className="flex items-center gap-3">
+                          <img
+                            src={
+                              activeTimetableTutor.avatar ||
+                              'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80'
+                            }
+                            alt={activeTimetableTutor.fullName}
+                            className="h-10 w-10 rounded-full object-cover ring-2 ring-indigo-500/20"
+                          />
+                          <div>
+                            <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                              Encadreur sélectionné
+                            </label>
+                            <select
+                              value={activeTimetableTutor.id}
+                              onChange={(e) => setSelectedTimetableTutorId(e.target.value)}
+                              className="rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs font-bold text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none cursor-pointer"
+                            >
+                              {(filteredTutors.length > 0 ? filteredTutors : safeTutors).map((t) => {
+                                const tCount = (t.sessions || []).filter((s) => s.status !== 'Annulée').length;
+                                return (
+                                  <option key={t.id} value={t.id}>
+                                    {t.fullName} ({t.matricule}) — {tCount} créneau{tCount > 1 ? 'x' : ''}
+                                  </option>
+                                );
+                              })}
+                            </select>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-mono font-bold border border-indigo-200 dark:border-indigo-800">
+                            <CalendarDays className="h-3.5 w-3.5" />
+                            {stats.activeSlotsCount} créneau{stats.activeSlotsCount > 1 ? 'x' : ''} / sem.
+                          </span>
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-mono font-bold border border-emerald-200 dark:border-emerald-800">
+                            <Clock className="h-3.5 w-3.5" />
+                            {formatSessionHours(stats.totalHours)} / sem.
+                          </span>
+                          <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                            Quota affecté : {expectedQuota.sessionsCount} séa. ({formatSessionHours(expectedQuota.weeklyHours)})
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          onClick={() => setScheduleModalTutor(activeTimetableTutor)}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition-colors cursor-pointer"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          <span>Gérer / Modifier les créneaux</span>
+                        </button>
+                        <button
+                          onClick={() => handleDownloadTutorPDF(activeTimetableTutor)}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition-colors cursor-pointer"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          <span>Télécharger PDF</span>
+                        </button>
+                        <button
+                          onClick={() => handleDownloadTutorCSV(activeTimetableTutor)}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-300 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 px-3.5 py-2 text-xs font-semibold text-indigo-700 dark:text-indigo-300 shadow-xs transition-colors cursor-pointer"
+                        >
+                          <FileSpreadsheet className="h-3.5 w-3.5" />
+                          <span>Télécharger CSV</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Weekly Lundi-Dimanche Grid */}
+                    <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3">
+                      {DAYS_OF_WEEK.map((day) => {
+                        const daySlots = sortedSlots.filter(
+                          (s) => (s.dayOfWeek || '').toLowerCase() === day.toLowerCase()
+                        );
+                        return (
+                          <div
+                            key={day}
+                            className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/40 flex flex-col min-h-[170px]"
+                          >
+                            <div className="px-3 py-2 border-b border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 rounded-t-xl flex items-center justify-between">
+                              <span className="text-xs font-bold text-slate-900 dark:text-white">{day}</span>
+                              <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+                                {daySlots.filter((s) => s.status !== 'Annulée').length}
+                              </span>
+                            </div>
+
+                            <div className="p-2 space-y-2 flex-1">
+                              {daySlots.length === 0 ? (
+                                <div className="h-full flex items-center justify-center py-8 text-[11px] text-slate-400 italic">
+                                  Aucun cours
+                                </div>
+                              ) : (
+                                daySlots.map((slot) => {
+                                  const isGroup = Boolean(slot.groupId || slot.groupName);
+                                  const dur =
+                                    typeof slot.durationHours === 'number' && slot.durationHours > 0
+                                      ? slot.durationHours
+                                      : calculateSlotDurationHours(slot.startTime, slot.endTime);
+                                  return (
+                                    <div
+                                      key={slot.id}
+                                      onClick={() => setScheduleModalTutor(activeTimetableTutor)}
+                                      className={`rounded-lg border p-2 text-[11px] space-y-1 cursor-pointer hover:border-indigo-400 transition-colors ${
+                                        slot.status === 'Annulée'
+                                          ? 'border-rose-200 dark:border-rose-900/40 bg-rose-50/40 dark:bg-rose-950/20 opacity-65'
+                                          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-2xs'
+                                      }`}
+                                    >
+                                      <div className="flex items-center justify-between">
+                                        <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">
+                                          {slot.startTime}–{slot.endTime}
+                                        </span>
+                                        <span className="text-[9px] font-mono text-slate-400">
+                                          {formatSessionHours(dur)}
+                                        </span>
+                                      </div>
+                                      <div className="font-bold text-slate-900 dark:text-white leading-snug flex items-start gap-1">
+                                        {isGroup && <Layers className="h-3 w-3 text-purple-500 shrink-0 mt-0.5" />}
+                                        <span>{slot.groupName || slot.studentName}</span>
+                                      </div>
+                                      <div className="text-[10px] text-slate-600 dark:text-slate-300 truncate">
+                                        {slot.subject}
+                                      </div>
+                                      {slot.location && (
+                                        <div className="text-[9px] text-slate-400 flex items-center gap-1 truncate">
+                                          <MapPin className="h-2.5 w-2.5 shrink-0" />
+                                          <span className="truncate">{slot.location}</span>
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Directory Summary Table of All Tutors' Timetables */}
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-sm overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                    <CalendarDays className="h-4 w-4 text-indigo-600" />
+                    <span>Récapitulatif des Emplois du Temps par Encadreur</span>
+                  </h3>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-100 dark:bg-slate-750 text-slate-700 dark:text-slate-200 uppercase text-[10px] font-bold border-b border-slate-200 dark:border-slate-700">
+                      <tr>
+                        <th className="py-3 px-4">Encadreur</th>
+                        <th className="py-3 px-4">Matières</th>
+                        <th className="py-3 px-4 text-center">Créneaux Planifiés</th>
+                        <th className="py-3 px-4 text-center">Volume Planifié / Sem.</th>
+                        <th className="py-3 px-4 text-center">Jours Actifs</th>
+                        <th className="py-3 px-4 text-right">Actions & Téléchargements</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
+                      {(filteredTutors.length > 0 ? filteredTutors : safeTutors).map((t) => {
+                        const tStats = calculateScheduledWeeklyStats(t.sessions || []);
+                        const activeDays = Array.from(
+                          new Set(
+                            sortTutorSessions(t.sessions || [])
+                              .filter((s) => s.status !== 'Annulée' && s.dayOfWeek)
+                              .map((s) => s.dayOfWeek as string)
+                          )
+                        );
+                        return (
+                          <tr
+                            key={t.id}
+                            className={`hover:bg-slate-50 dark:hover:bg-slate-750/50 transition-colors ${
+                              activeTimetableTutor?.id === t.id ? 'bg-indigo-50/40 dark:bg-indigo-950/20' : ''
+                            }`}
+                          >
+                            <td className="py-3 px-4">
+                              <button
+                                onClick={() => setSelectedTimetableTutorId(t.id)}
+                                className="flex items-center gap-2.5 text-left cursor-pointer group"
+                              >
+                                <img
+                                  src={
+                                    t.avatar ||
+                                    'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80'
+                                  }
+                                  alt={t.fullName}
+                                  className="h-8 w-8 rounded-full object-cover"
+                                />
+                                <div>
+                                  <span className="font-bold text-slate-900 dark:text-white group-hover:text-indigo-600 block">
+                                    {t.fullName}
+                                  </span>
+                                  <span className="text-[10px] font-mono text-slate-400">{t.matricule}</span>
+                                </div>
+                              </button>
+                            </td>
+                            <td className="py-3 px-4 text-slate-600 dark:text-slate-300">
+                              {(t.subjects || []).join(', ') || '—'}
+                            </td>
+                            <td className="py-3 px-4 text-center font-mono font-bold text-indigo-600 dark:text-indigo-400">
+                              {tStats.activeSlotsCount} créneau{tStats.activeSlotsCount > 1 ? 'x' : ''}
+                            </td>
+                            <td className="py-3 px-4 text-center font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                              {formatSessionHours(tStats.totalHours)}
+                            </td>
+                            <td className="py-3 px-4 text-center">
+                              {activeDays.length > 0 ? (
+                                <span className="text-[11px] text-slate-700 dark:text-slate-300">
+                                  {activeDays.join(', ')}
+                                </span>
+                              ) : (
+                                <span className="text-[11px] text-slate-400 italic">Non planifié</span>
+                              )}
+                            </td>
+                            <td className="py-3 px-4 text-right">
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  onClick={() => {
+                                    setSelectedTimetableTutorId(t.id);
+                                    setScheduleModalTutor(t);
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 text-[11px] font-semibold cursor-pointer"
+                                >
+                                  <CalendarDays className="h-3 w-3" />
+                                  <span>Éditer</span>
+                                </button>
+                                <button
+                                  onClick={() => handleDownloadTutorPDF(t)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 text-[11px] font-semibold cursor-pointer"
+                                  title="Télécharger l'emploi du temps en PDF"
+                                >
+                                  <Download className="h-3 w-3" />
+                                  <span>PDF</span>
+                                </button>
+                                <button
+                                  onClick={() => handleDownloadTutorCSV(t)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-sky-200 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 hover:bg-sky-100 text-[11px] font-semibold cursor-pointer"
+                                  title="Télécharger l'emploi du temps en CSV"
+                                >
+                                  <FileSpreadsheet className="h-3 w-3" />
+                                  <span>CSV</span>
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
       {/* Add / Edit Tutor Modal */}
       <NewEncadreurModal
         isOpen={isModalOpen}
@@ -956,6 +1310,13 @@ export const EncadreursTab: React.FC = () => {
           setEditingTutor(null);
         }}
         editingTutor={editingTutor}
+      />
+
+      {/* Tutor Weekly Timetable Modal */}
+      <TutorScheduleModal
+        isOpen={!!scheduleModalTutor}
+        onClose={() => setScheduleModalTutor(null)}
+        tutor={scheduleModalTutor}
       />
 
       {/* Delete Confirmation Modal */}

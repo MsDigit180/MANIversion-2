@@ -254,11 +254,15 @@ export interface TutoringSession {
   studentId: string;
   studentName: string;
   studentLevel?: string;
+  groupId?: string;
+  groupName?: string;
   subject: string;
   dayOfWeek?: string; // e.g. "Lundi", "Mercredi", "Samedi"
   startTime: string; // e.g. "08:30"
   endTime: string; // e.g. "10:00"
   durationHours: number; // e.g. 1.5 (1h 30mn)
+  location?: string; // e.g. "Centre Niamey 2000", "À domicile", "En ligne"
+  notes?: string;
   date: string;
   status: 'Planifiée' | 'Effectuée' | 'Annulée';
 }
