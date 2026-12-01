@@ -3,7 +3,8 @@ import autoTable from 'jspdf-autotable';
 import { CAB_APPUIS_LOGO, CAB_APPUIS_INFO } from '../assets/logo';
 import { Student, Tutor, PaymentReceipt, MonthlyInvoice, TutoringGroup, GroupRecord, Expense, SalaryPayment, CashLoan, OperationItem } from '../types';
 import { numberToFrenchWords } from './familyUtils';
-import { formatReceiptPaymentDate, formatSessionHours, parseFlexibleDate } from './dateUtils';
+import { formatReceiptPaymentDate, formatSessionHours, formatISODateToFrench, parseFlexibleDate } from './dateUtils';
+import { ScheduledCourseOccurrence } from './sessionSupervisionUtils';
 import { calculateTutorWeeklySessions } from './tutorAssignmentValidation';
 import { extractTutoringGroups } from './groupUtils';
 import {
@@ -1961,6 +1962,426 @@ export const downloadTutorTimetablePDF = async (
   applyPageFooters(doc);
 
   const filename = generateUniqueDocumentFileName('emploi_du_temps', tutor.fullName || 'encadreur');
+  doc.save(filename);
+};
+
+// ============================================================================
+// 11. TÉLÉCHARGEMENT PDF : RAPPORT HEBDOMADAIRE DE SUPERVISION DES SÉANCES
+// ============================================================================
+export interface WeeklySupervisionReportDay {
+  dateISO: string;
+  dateFr: string;
+  dayOfWeek: string;
+  occurrences: ScheduledCourseOccurrence[];
+}
+
+export const downloadWeeklySupervisionPDF = async (params: {
+  weekDays: WeeklySupervisionReportDay[];
+  campusName?: string;
+  filterLabel?: string;
+  agentName?: string;
+}) => {
+  const { weekDays, campusName, filterLabel, agentName } = params;
+  const doc = new jsPDF({
+    orientation: 'landscape',
+    unit: 'mm',
+    format: 'a4',
+  });
+
+  const logoDataUrl = await getLogoDataUrl();
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+
+  const firstDay = weekDays[0];
+  const lastDay = weekDays[weekDays.length - 1];
+  const weekRangeLabel =
+    firstDay && lastDay ? `du ${firstDay.dateFr} au ${lastDay.dateFr}` : 'Hebdomadaire';
+  const nowStr = new Date().toLocaleDateString('fr-FR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+
+  const metaParts = [
+    `Semaine ${weekRangeLabel}`,
+    `Site : ${campusName || 'Tous les sites'}`,
+    filterLabel ? `Filtre : ${filterLabel}` : null,
+    `Édité le ${nowStr}`,
+  ].filter(Boolean);
+
+  drawOfficialHeader(
+    doc,
+    logoDataUrl,
+    'RAPPORT HEBDOMADAIRE DE SUPERVISION DES SÉANCES DE COURS',
+    metaParts.join('  ·  '),
+    { orientation: 'landscape' }
+  );
+
+  // Calcul des indicateurs de la semaine
+  const allOccurrences = weekDays.flatMap((d) => d.occurrences || []);
+  const totalCount = allOccurrences.length;
+  const totalHours = allOccurrences.reduce((sum, o) => sum + (o.durationHours || 0), 0);
+
+  const doneOccs = allOccurrences.filter(
+    (o) => o.supervision?.supervisionStatus === 'Fait'
+  );
+  const doneHours = doneOccs.reduce((sum, o) => sum + (o.durationHours || 0), 0);
+
+  const pendingCatchUpOccs = allOccurrences.filter(
+    (o) =>
+      o.supervision?.supervisionStatus === 'À rattraper' &&
+      o.supervision?.catchUpStatus !== 'Rattrapé'
+  );
+  const pendingCatchUpHours = pendingCatchUpOccs.reduce(
+    (sum, o) => sum + (o.durationHours || 0),
+    0
+  );
+
+  const resolvedCatchUpOccs = allOccurrences.filter(
+    (o) =>
+      o.supervision?.supervisionStatus === 'À rattraper' &&
+      o.supervision?.catchUpStatus === 'Rattrapé'
+  );
+
+  const uncheckedOccs = allOccurrences.filter((o) => !o.supervision);
+  const completionRate = totalCount > 0 ? Math.round((doneOccs.length / totalCount) * 100) : 0;
+
+  // Bandeau KPI (5 cartes sur 269 mm utiles)
+  const startY = 39;
+  const gap = 4;
+  const cardWidth = (pageWidth - 28 - gap * 4) / 5;
+  const cardHeight = 16;
+
+  const kpiCards: Array<{
+    label: string;
+    value: string;
+    sub: string;
+    fill: [number, number, number];
+    border: [number, number, number];
+    text: [number, number, number];
+  }> = [
+    {
+      label: 'SÉANCES PRÉVUES',
+      value: `${totalCount} séance${totalCount > 1 ? 's' : ''}`,
+      sub: `${formatSessionHours(totalHours)} au planning`,
+      fill: [238, 242, 255],
+      border: [199, 210, 254],
+      text: [67, 56, 202],
+    },
+    {
+      label: 'SÉANCES « FAIT »',
+      value: `${doneOccs.length} (${completionRate}%)`,
+      sub: `${formatSessionHours(doneHours)} effectuées`,
+      fill: [236, 253, 245],
+      border: [167, 243, 208],
+      text: [5, 150, 105],
+    },
+    {
+      label: 'À RATTRAPER (ATTENTE)',
+      value: `${pendingCatchUpOccs.length} séance${pendingCatchUpOccs.length > 1 ? 's' : ''}`,
+      sub: `${formatSessionHours(pendingCatchUpHours)} à reprogrammer`,
+      fill: [255, 251, 235],
+      border: [253, 230, 138],
+      text: [180, 83, 9],
+    },
+    {
+      label: 'RATTRAPAGES EFFECTUÉS',
+      value: `${resolvedCatchUpOccs.length} séance${resolvedCatchUpOccs.length > 1 ? 's' : ''}`,
+      sub: 'Séances régularisées',
+      fill: [240, 253, 250],
+      border: [153, 246, 228],
+      text: [15, 118, 110],
+    },
+    {
+      label: 'NON CONTRÔLÉES',
+      value: `${uncheckedOccs.length} séance${uncheckedOccs.length > 1 ? 's' : ''}`,
+      sub: 'En attente de pointage',
+      fill: [248, 250, 252],
+      border: [203, 213, 225],
+      text: [71, 85, 105],
+    },
+  ];
+
+  kpiCards.forEach((card, idx) => {
+    const x = 14 + idx * (cardWidth + gap);
+    doc.setFillColor(...card.fill);
+    doc.setDrawColor(...card.border);
+    doc.setLineWidth(0.3);
+    doc.roundedRect(x, startY, cardWidth, cardHeight, 2, 2, 'FD');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6.5);
+    doc.setTextColor(100, 116, 139);
+    doc.text(card.label, x + 3, startY + 4.5);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10.5);
+    doc.setTextColor(...card.text);
+    doc.text(card.value, x + 3, startY + 10);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(6.8);
+    doc.setTextColor(71, 85, 105);
+    doc.text(card.sub, x + 3, startY + 14);
+  });
+
+  let currentY = startY + cardHeight + 6;
+
+  // Tableau principal chronologique des séances de la semaine
+  const detailRows = allOccurrences.map((occ) => {
+    const sup = occ.supervision;
+    let statusText = 'Non contrôlé';
+    if (sup?.supervisionStatus === 'Fait') {
+      statusText = 'Fait';
+    } else if (sup?.supervisionStatus === 'À rattraper') {
+      statusText = sup.catchUpStatus === 'Rattrapé' ? 'Rattrapé' : 'À rattraper';
+    }
+
+    const obsParts: string[] = [];
+    if (sup?.reason) obsParts.push(sup.reason);
+    if (sup?.supervisionStatus === 'À rattraper' && sup?.catchUpStatus === 'Rattrapé') {
+      const cuDate = sup.catchUpDate ? formatISODateToFrench(sup.catchUpDate) : '';
+      obsParts.push(
+        `Rattrapé${cuDate ? ` le ${cuDate}` : ''}${sup.catchUpNotes ? ` (${sup.catchUpNotes})` : ''}`
+      );
+    }
+
+    const targetLabel = occ.slot.groupName || occ.slot.studentName || '-';
+    const targetDetail = occ.slot.studentLevel ? `${targetLabel}\n(${occ.slot.studentLevel})` : targetLabel;
+
+    return [
+      `${occ.dayOfWeek}\n${occ.dateFr}`,
+      `${occ.slot.startTime} - ${occ.slot.endTime}\n(${formatSessionHours(occ.durationHours)})`,
+      `${occ.tutor.fullName}\n${occ.tutor.matricule || ''}`.trim(),
+      targetDetail,
+      `${occ.slot.subject}${occ.slot.location ? `\n${occ.slot.location}` : ''}`,
+      statusText,
+      obsParts.length > 0 ? obsParts.join(' · ') : '—',
+      sup ? `${sup.agentName}\n${sup.supervisedAt}` : '—',
+    ];
+  });
+
+  if (detailRows.length === 0) {
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(9.5);
+    doc.setTextColor(100, 116, 139);
+    doc.text(
+      "Aucune séance programmée dans les emplois du temps pour cette semaine.",
+      pageWidth / 2,
+      currentY + 10,
+      { align: 'center' }
+    );
+    currentY += 20;
+  } else {
+    autoTable(doc, {
+      startY: currentY,
+      head: [
+        [
+          'Jour & Date',
+          'Horaire & Durée',
+          'Encadreur',
+          'Élève / Groupe',
+          'Matière & Lieu',
+          'Statut',
+          'Motif / Observations',
+          'Contrôlé par',
+        ],
+      ],
+      body: detailRows,
+      theme: 'grid',
+      styles: {
+        font: 'helvetica',
+        fontSize: 7.5,
+        cellPadding: 2.2,
+        textColor: [30, 41, 59],
+        lineColor: [203, 213, 225],
+        lineWidth: 0.1,
+        valign: 'middle',
+      },
+      headStyles: {
+        fillColor: [30, 27, 75],
+        textColor: [255, 255, 255],
+        fontStyle: 'bold',
+        fontSize: 7.8,
+        halign: 'left',
+      },
+      columnStyles: {
+        0: { cellWidth: 24, fontStyle: 'bold' },
+        1: { cellWidth: 26 },
+        2: { cellWidth: 40 },
+        3: { cellWidth: 42 },
+        4: { cellWidth: 38 },
+        5: { cellWidth: 24, halign: 'center', fontStyle: 'bold' },
+        6: { cellWidth: 42 },
+        7: { cellWidth: 33 },
+      },
+      didParseCell: (hookData) => {
+        if (hookData.section === 'body' && hookData.column.index === 5) {
+          const val = String(hookData.cell.raw || '');
+          if (val === 'Fait') {
+            hookData.cell.styles.textColor = [5, 150, 105];
+            hookData.cell.styles.fillColor = [236, 253, 245];
+          } else if (val === 'À rattraper') {
+            hookData.cell.styles.textColor = [180, 83, 9];
+            hookData.cell.styles.fillColor = [255, 251, 235];
+          } else if (val === 'Rattrapé') {
+            hookData.cell.styles.textColor = [15, 118, 110];
+            hookData.cell.styles.fillColor = [240, 253, 250];
+          } else {
+            hookData.cell.styles.textColor = [100, 116, 139];
+          }
+        }
+      },
+      margin: { left: 14, right: 14, bottom: 16 },
+    });
+
+    currentY = (doc as any).lastAutoTable ? (doc as any).lastAutoTable.finalY + 8 : currentY + 24;
+
+    // Tableau 2 : Synthèse hebdomadaire par encadreur
+    const tutorSummaryMap = new Map<
+      string,
+      {
+        tutorName: string;
+        matricule: string;
+        planned: number;
+        plannedHours: number;
+        done: number;
+        pendingCatchUp: number;
+        resolvedCatchUp: number;
+        unchecked: number;
+      }
+    >();
+
+    for (const occ of allOccurrences) {
+      const key = occ.tutor.id;
+      const entry = tutorSummaryMap.get(key) || {
+        tutorName: occ.tutor.fullName,
+        matricule: occ.tutor.matricule || '-',
+        planned: 0,
+        plannedHours: 0,
+        done: 0,
+        pendingCatchUp: 0,
+        resolvedCatchUp: 0,
+        unchecked: 0,
+      };
+      entry.planned += 1;
+      entry.plannedHours += occ.durationHours || 0;
+      if (!occ.supervision) {
+        entry.unchecked += 1;
+      } else if (occ.supervision.supervisionStatus === 'Fait') {
+        entry.done += 1;
+      } else if (occ.supervision.supervisionStatus === 'À rattraper') {
+        if (occ.supervision.catchUpStatus === 'Rattrapé') {
+          entry.resolvedCatchUp += 1;
+        } else {
+          entry.pendingCatchUp += 1;
+        }
+      }
+      tutorSummaryMap.set(key, entry);
+    }
+
+    const tutorSummaryRows = Array.from(tutorSummaryMap.values())
+      .sort((a, b) => a.tutorName.localeCompare(b.tutorName))
+      .map((entry) => {
+        const pct = entry.planned > 0 ? Math.round((entry.done / entry.planned) * 100) : 0;
+        return [
+          entry.tutorName,
+          entry.matricule,
+          `${entry.planned} (${formatSessionHours(entry.plannedHours)})`,
+          `${entry.done}`,
+          `${entry.pendingCatchUp}`,
+          `${entry.resolvedCatchUp}`,
+          `${entry.unchecked}`,
+          `${pct}%`,
+        ];
+      });
+
+    if (tutorSummaryRows.length > 0) {
+      if (currentY + 26 > pageHeight - 16) {
+        doc.addPage();
+        currentY = 20;
+      }
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.5);
+      doc.setTextColor(30, 27, 75);
+      doc.text('SYNTHÈSE HEBDOMADAIRE PAR ENCADREUR :', 14, currentY);
+
+      autoTable(doc, {
+        startY: currentY + 3,
+        head: [
+          [
+            'Encadreur',
+            'Matricule',
+            'Séances Prévues',
+            'Fait',
+            'À rattraper (Attente)',
+            'Rattrapées',
+            'Non contrôlées',
+            'Taux Réalisation',
+          ],
+        ],
+        body: tutorSummaryRows,
+        theme: 'grid',
+        styles: {
+          font: 'helvetica',
+          fontSize: 7.5,
+          cellPadding: 2,
+          textColor: [30, 41, 59],
+          lineColor: [203, 213, 225],
+          lineWidth: 0.1,
+          halign: 'center',
+        },
+        headStyles: {
+          fillColor: [67, 56, 202],
+          textColor: [255, 255, 255],
+          fontStyle: 'bold',
+          fontSize: 7.5,
+        },
+        columnStyles: {
+          0: { halign: 'left', fontStyle: 'bold' },
+          1: { halign: 'left' },
+          3: { textColor: [5, 150, 105], fontStyle: 'bold' },
+          4: { textColor: [180, 83, 9], fontStyle: 'bold' },
+          5: { textColor: [15, 118, 110], fontStyle: 'bold' },
+          7: { fontStyle: 'bold' },
+        },
+        margin: { left: 14, right: 14, bottom: 16 },
+      });
+
+      currentY = (doc as any).lastAutoTable ? (doc as any).lastAutoTable.finalY + 10 : currentY + 28;
+    }
+  }
+
+  // Bloc Signatures
+  if (currentY + 18 > pageHeight - 12) {
+    doc.addPage();
+    currentY = 24;
+  }
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  doc.setTextColor(51, 65, 85);
+  doc.text(
+    `Le Superviseur Pédagogique (${agentName || 'Direction Pédagogique'}) :`,
+    16,
+    currentY
+  );
+  doc.text('Visa & Cachet de la Direction CAS-MANI :', pageWidth - 105, currentY);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.5);
+  doc.setTextColor(100, 116, 139);
+  doc.text('Date & Signature : ___________________________', 16, currentY + 10);
+  doc.text('Cachet & Signature : ___________________________', pageWidth - 105, currentY + 10);
+
+  applyPageFooters(doc);
+
+  const rangeSlug =
+    firstDay && lastDay ? `${firstDay.dateISO}_au_${lastDay.dateISO}` : 'hebdomadaire';
+  const filename = generateUniqueDocumentFileName('supervision_seances_semaine', rangeSlug);
   doc.save(filename);
 };
 

@@ -18,12 +18,18 @@ import {
   Settings,
   BadgeCheck,
   HandCoins,
+  AlertTriangle,
+  CheckCheck,
+  ClipboardCheck,
+  ArrowRight,
+  Database,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { LiveClock } from '../common/LiveClock';
 import { CAB_APPUIS_LOGO } from '../../assets/logo';
 import { PWAInstallButton } from '../pwa/PWAInstallButton';
 import { TimePeriod } from '../../types';
+import { formatSessionHours } from '../../utils/dateUtils';
 
 export const TopBar: React.FC = () => {
   const {
@@ -48,13 +54,20 @@ export const TopBar: React.FC = () => {
     currentUser,
     logout,
     setCurrentTab,
+    sessionSupervisions,
+    unreadCatchUpIds,
+    markCatchUpAlertAsRead,
+    markAllCatchUpAlertsAsRead,
+    setSupervisionViewMode,
   } = useApp();
 
   const [isOperationsDropdownOpen, setIsOperationsDropdownOpen] = useState(false);
   const [isProfileDropdownOpen, setIsProfileDropdownOpen] = useState(false);
+  const [isNotificationsDropdownOpen, setIsNotificationsDropdownOpen] = useState(false);
 
   const opsDropdownRef = useRef<HTMLDivElement>(null);
   const profileDropdownRef = useRef<HTMLDivElement>(null);
+  const notificationsDropdownRef = useRef<HTMLDivElement>(null);
 
   // Close dropdowns on click outside
   useEffect(() => {
@@ -65,12 +78,23 @@ export const TopBar: React.FC = () => {
       if (profileDropdownRef.current && !profileDropdownRef.current.contains(e.target as Node)) {
         setIsProfileDropdownOpen(false);
       }
+      if (
+        notificationsDropdownRef.current &&
+        !notificationsDropdownRef.current.contains(e.target as Node)
+      ) {
+        setIsNotificationsDropdownOpen(false);
+      }
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
   const pendingCount = (syncQueue || []).length;
+  const pendingCatchUps = (sessionSupervisions || [])
+    .filter((s) => s && s.supervisionStatus === 'À rattraper' && s.catchUpStatus !== 'Rattrapé')
+    .sort((a, b) => (b.updatedAt || b.dateISO || '').localeCompare(a.updatedAt || a.dateISO || ''));
+  const unreadCount = (unreadCatchUpIds || []).length;
+  const bellBadgeCount = unreadCount > 0 ? unreadCount : pendingCatchUps.length + pendingCount;
 
   return (
     <header className="sticky top-0 z-30 flex min-h-16 w-full flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-slate-800/95 px-4 py-2 backdrop-blur md:px-5 transition-colors duration-200">
@@ -356,21 +380,155 @@ export const TopBar: React.FC = () => {
           )}
         </div>
 
-        {/* Sync Drawer trigger / Notification Bell */}
-        <button
-          type="button"
-          onClick={() => setIsSyncDrawerOpen(true)}
-          aria-label="Notifications et file d'attente de synchronisation"
-          className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-750 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
-          title="File des écritures locales et notifications"
-        >
-          <Bell className="h-4 w-4" />
-          {pendingCount > 0 && (
-            <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-amber-500 text-[10px] font-bold text-slate-900">
-              {pendingCount}
-            </span>
+        {/* Notification Bell: Real-time Catch-up Alerts & Sync Queue */}
+        <div className="relative shrink-0" ref={notificationsDropdownRef}>
+          <button
+            type="button"
+            onClick={() => setIsNotificationsDropdownOpen((prev) => !prev)}
+            aria-label="Notifications administrateur et séances à rattraper"
+            className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors cursor-pointer ${
+              unreadCount > 0 || pendingCatchUps.length > 0
+                ? 'border-amber-300 dark:border-amber-700/70 bg-amber-50/70 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 hover:bg-amber-100/80 dark:hover:bg-amber-900/40'
+                : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-750 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white'
+            }`}
+            title={
+              pendingCatchUps.length > 0
+                ? `${pendingCatchUps.length} séance${pendingCatchUps.length > 1 ? 's' : ''} à rattraper`
+                : 'Notifications et file de synchronisation'
+            }
+          >
+            <Bell className="h-4 w-4" />
+            {bellBadgeCount > 0 && (
+              <span
+                className={`absolute -top-1.5 -right-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 font-mono text-[10px] font-bold text-white shadow-sm ring-2 ring-white dark:ring-slate-800 ${
+                  unreadCount > 0 ? 'bg-rose-600 animate-pulse' : 'bg-amber-500'
+                }`}
+              >
+                {bellBadgeCount}
+              </span>
+            )}
+          </button>
+
+          {isNotificationsDropdownOpen && (
+            <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-2xl ring-1 ring-black/10 dark:ring-black/50 z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-100">
+              <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-900/40 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                  <span className="text-xs font-bold text-slate-900 dark:text-white">
+                    Alertes Pédagogiques
+                  </span>
+                  {pendingCatchUps.length > 0 && (
+                    <span className="rounded-full bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                      {pendingCatchUps.length} à rattraper
+                    </span>
+                  )}
+                </div>
+
+                {unreadCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={markAllCatchUpAlertsAsRead}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                  >
+                    <CheckCheck className="h-3 w-3" />
+                    <span>Tout lu</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-700/70">
+                {pendingCatchUps.length === 0 ? (
+                  <div className="py-8 px-4 text-center space-y-1">
+                    <ClipboardCheck className="h-7 w-7 text-emerald-500 mx-auto opacity-80" />
+                    <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                      Aucune séance « À rattraper » en attente
+                    </p>
+                    <p className="text-[11px] text-slate-400">
+                      Les nouvelles séances marquées « À rattraper » apparaîtront ici en temps réel.
+                    </p>
+                  </div>
+                ) : (
+                  pendingCatchUps.slice(0, 8).map((rec) => {
+                    const isUnread = (unreadCatchUpIds || []).includes(rec.id);
+                    return (
+                      <button
+                        key={rec.id}
+                        type="button"
+                        onClick={() => {
+                          markCatchUpAlertAsRead(rec.id);
+                          setSupervisionViewMode('catchups');
+                          setCurrentTab('supervision');
+                          setIsNotificationsDropdownOpen(false);
+                        }}
+                        className={`w-full text-left px-4 py-3 transition-colors cursor-pointer ${
+                          isUnread
+                            ? 'bg-amber-50/80 dark:bg-amber-950/30 hover:bg-amber-100/70 dark:hover:bg-amber-950/45'
+                            : 'hover:bg-slate-50 dark:hover:bg-slate-750/60'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              {isUnread && (
+                                <span className="inline-flex items-center rounded bg-rose-600 px-1.5 py-0.2 text-[9px] font-bold uppercase text-white">
+                                  Nouveau
+                                </span>
+                              )}
+                              <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                                {rec.subject} · {rec.groupName || rec.studentName}
+                              </span>
+                            </div>
+                            <div className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-300">
+                              {rec.tutorName} · {rec.dayOfWeek} {rec.dateFr} ({rec.startTime}–{rec.endTime},{' '}
+                              {formatSessionHours(rec.durationHours)})
+                            </div>
+                            {rec.reason && (
+                              <div className="mt-0.5 text-[10px] text-amber-800 dark:text-amber-300 truncate">
+                                Motif : {rec.reason}
+                              </div>
+                            )}
+                            <div className="mt-0.5 text-[10px] text-slate-400">
+                              Signalé par {rec.agentName} ({rec.supervisedAt})
+                            </div>
+                          </div>
+                          <ArrowRight className="h-3.5 w-3.5 text-slate-400 shrink-0 mt-1" />
+                        </div>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+
+              <div className="px-3 py-2.5 border-t border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-900/40 flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsNotificationsDropdownOpen(false);
+                    setIsSyncDrawerOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                >
+                  <Database className="h-3.5 w-3.5 text-indigo-500" />
+                  <span>File sync ({pendingCount})</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    markAllCatchUpAlertsAsRead();
+                    setSupervisionViewMode('catchups');
+                    setCurrentTab('supervision');
+                    setIsNotificationsDropdownOpen(false);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 px-3 py-1.5 text-[11px] font-semibold text-white transition-colors cursor-pointer"
+                >
+                  <span>Voir Supervision</span>
+                  <ArrowRight className="h-3 w-3" />
+                </button>
+              </div>
+            </div>
           )}
-        </button>
+        </div>
 
         {/* User profile dropdown */}
         <div className="relative shrink-0" ref={profileDropdownRef}>

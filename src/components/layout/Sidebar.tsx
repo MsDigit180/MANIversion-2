@@ -143,35 +143,58 @@ export const Sidebar: React.FC = () => {
         {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = currentTab === item.key;
+          const hasAlertCount = typeof item.count === 'number' && item.count > 0;
 
           return (
             <button
               key={item.key}
               onClick={() => setCurrentTab(item.key)}
-              title={isSidebarCollapsed ? item.label : undefined}
-              className={`group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-medium transition-all cursor-pointer ${
+              title={
+                isSidebarCollapsed
+                  ? hasAlertCount
+                    ? `${item.label} (${item.count} séance${item.count! > 1 ? 's' : ''} à rattraper)`
+                    : item.label
+                  : hasAlertCount
+                  ? `${item.count} séance${item.count! > 1 ? 's' : ''} à rattraper en attente`
+                  : undefined
+              }
+              className={`group relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-medium transition-all cursor-pointer ${
                 isActive
                   ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-500/20'
                   : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white'
               } ${isSidebarCollapsed ? 'justify-center px-0' : ''}`}
             >
-              <Icon
-                className={`h-4 w-4 shrink-0 transition-colors ${
-                  isActive ? 'text-white' : 'text-slate-500 dark:text-slate-400 group-hover:text-slate-800 dark:group-hover:text-white'
-                }`}
-              />
+              <div className="relative shrink-0">
+                <Icon
+                  className={`h-4 w-4 transition-colors ${
+                    isActive
+                      ? 'text-white'
+                      : hasAlertCount
+                      ? 'text-amber-600 dark:text-amber-400'
+                      : 'text-slate-500 dark:text-slate-400 group-hover:text-slate-800 dark:group-hover:text-white'
+                  }`}
+                />
+                {isSidebarCollapsed && hasAlertCount && (
+                  <span
+                    className="absolute -top-2 -right-2.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-500 px-1 font-mono text-[9px] font-bold text-white shadow-sm ring-2 ring-white dark:ring-slate-800"
+                  >
+                    {item.count}
+                  </span>
+                )}
+              </div>
               {!isSidebarCollapsed && (
                 <div className="flex flex-1 items-center justify-between min-w-0">
                   <span className="truncate">{item.label}</span>
-                  {typeof item.count === 'number' && item.count > 0 && (
+                  {hasAlertCount && (
                     <span
-                      className={`ml-2 px-1.5 py-0.5 rounded-full font-mono text-[10px] font-bold shrink-0 ${
+                      className={`ml-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full font-mono text-[10px] font-bold shrink-0 ${
                         isActive
-                          ? 'bg-white/20 text-white'
-                          : 'bg-amber-500 text-white'
+                          ? 'bg-white/25 text-white'
+                          : 'bg-amber-500 text-white shadow-xs'
                       }`}
                     >
-                      {item.count}
+                      <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
+                      <span>{item.count}</span>
                     </span>
                   )}
                 </div>

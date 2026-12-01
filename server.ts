@@ -1,4 +1,5 @@
 import express from 'express';
+import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
@@ -322,13 +323,38 @@ app.delete('/api/data/:collection/:id', async (req, res) => {
 // ==========================================
 
 async function startServer() {
+  const httpServer = http.createServer(app);
+
   if (!isProduction) {
     // Development mode: attach Vite dev server middleware
     const { createServer: createViteServer } = await import('vite');
+    const disableHmr = process.env.DISABLE_HMR === 'true';
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: disableHmr ? false : { server: httpServer },
+        ws: disableHmr ? false : { server: httpServer },
+      },
       appType: 'spa',
     });
+
+    if (disableHmr) {
+      app.get('/@vite/client', async (_req, res, next) => {
+        try {
+          const result = await vite.transformRequest('/@vite/client');
+          if (!result) return next();
+          const patchedCode = result.code.replace(
+            'transport.connect(createHMRHandler(handleMessage));',
+            '/* HMR disabled: WebSocket connection skipped */'
+          );
+          res.setHeader('Content-Type', 'application/javascript');
+          return res.send(patchedCode);
+        } catch (err) {
+          return next(err);
+        }
+      });
+    }
+
     app.use(vite.middlewares);
   } else {
     // Production mode (Render.com monolith): Serve compiled static assets
@@ -341,7 +367,7 @@ async function startServer() {
     });
   }
 
-  app.listen(Number(PORT), '0.0.0.0', () => {
+  httpServer.listen(Number(PORT), '0.0.0.0', () => {
     console.log(`🚀 Back-Office Cab-Appuis Backend running on port ${PORT} [${isProduction ? 'PRODUCTION' : 'DEVELOPMENT'}]`);
     console.log(`📡 URL: http://localhost:${PORT}`);
   });

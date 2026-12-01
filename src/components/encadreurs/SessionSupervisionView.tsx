@@ -19,10 +19,17 @@ import {
   UserCheck,
   Sparkles,
   ArrowRight,
+  Download,
+  History,
+  CalendarCheck,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { SessionSupervision } from '../../types';
 import { formatISODateToFrench, formatSessionHours } from '../../utils/dateUtils';
+import { downloadWeeklySupervisionPDF } from '../../utils/pdfExportUtils';
+import { SupervisionMonthlyPieChart } from './SupervisionMonthlyPieChart';
 import {
   ScheduledCourseOccurrence,
   downloadCatchUpsCSV,
@@ -61,16 +68,21 @@ export const SessionSupervisionView: React.FC<SessionSupervisionViewProps> = ({
     markSessionCatchUpDone,
     updateSessionSupervisionReason,
     deleteSessionSupervision,
+    supervisionViewMode: mode,
+    setSupervisionViewMode: setMode,
     setCurrentTab,
     showToast,
+    campus,
+    currentUser,
   } = useApp();
 
-  const [mode, setMode] = useState<SupervisionMode>('day');
   const [selectedDateISO, setSelectedDateISO] = useState<string>(() => getTodayISO());
   const [search, setSearch] = useState('');
   const [tutorFilter, setTutorFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [catchUpFilter, setCatchUpFilter] = useState<CatchUpFilter>('pending');
+  const [isGeneratingWeeklyPdf, setIsGeneratingWeeklyPdf] = useState(false);
+  const [isHistoryExpanded, setIsHistoryExpanded] = useState(true);
 
   // Inline reason editor state
   const [editingReasonId, setEditingReasonId] = useState<string | null>(null);
@@ -189,6 +201,35 @@ export const SessionSupervisionView: React.FC<SessionSupervisionViewProps> = ({
     });
   }, [allCatchUpRecords, tutorFilter, catchUpFilter, search]);
 
+  // Historique complet des séances précédemment marquées « Rattrapé »
+  const resolvedCatchUpHistory = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return safeSupervisions
+      .filter((rec) => {
+        if (!rec || rec.catchUpStatus !== 'Rattrapé') return false;
+        if (tutorFilter !== 'all' && rec.tutorId !== tutorFilter) return false;
+        if (!q) return true;
+        return (
+          (rec.tutorName || '').toLowerCase().includes(q) ||
+          (rec.studentName || '').toLowerCase().includes(q) ||
+          (rec.groupName || '').toLowerCase().includes(q) ||
+          (rec.subject || '').toLowerCase().includes(q) ||
+          (rec.reason || '').toLowerCase().includes(q) ||
+          (rec.catchUpNotes || '').toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => {
+        const keyB = b.catchUpDate || b.updatedAt || b.dateISO || '';
+        const keyA = a.catchUpDate || a.updatedAt || a.dateISO || '';
+        return keyB.localeCompare(keyA);
+      });
+  }, [safeSupervisions, tutorFilter, search]);
+
+  const totalHistoryHours = useMemo(
+    () => resolvedCatchUpHistory.reduce((sum, r) => sum + (r.durationHours || 0), 0),
+    [resolvedCatchUpHistory]
+  );
+
   // Period KPI stats
   const periodStats = useMemo(() => {
     const total = activeScopeOccurrences.length;
@@ -287,6 +328,46 @@ export const SessionSupervisionView: React.FC<SessionSupervisionViewProps> = ({
         : selectedDateISO;
     downloadSupervisionCSV(rows, label);
     showToast('Feuille de supervision téléchargée en CSV.', 'success');
+  };
+
+  const handleDownloadWeeklyPDF = async () => {
+    setIsGeneratingWeeklyPdf(true);
+    try {
+      const activeFilters: string[] = [];
+      if (tutorFilter !== 'all') {
+        const tutorName = safeTutors.find((t) => t.id === tutorFilter)?.fullName;
+        if (tutorName) activeFilters.push(`Encadreur : ${tutorName}`);
+      }
+      if (statusFilter !== 'all') {
+        activeFilters.push(
+          `Statut : ${statusFilter === 'unchecked' ? 'Non contrôlées' : statusFilter}`
+        );
+      }
+      if (search.trim()) {
+        activeFilters.push(`Recherche : "${search.trim()}"`);
+      }
+
+      await downloadWeeklySupervisionPDF({
+        weekDays: filteredWeekDays,
+        campusName: campus,
+        filterLabel: activeFilters.length > 0 ? activeFilters.join(' · ') : undefined,
+        agentName: currentUser?.fullName,
+      });
+
+      const fromFr = weekDays[0]?.dateFr || '';
+      const toFr = weekDays[6]?.dateFr || '';
+      showToast(
+        fromFr && toFr
+          ? `Rapport hebdomadaire PDF (du ${fromFr} au ${toFr}) téléchargé.`
+          : 'Rapport hebdomadaire PDF téléchargé.',
+        'success'
+      );
+    } catch (error) {
+      console.error('Erreur génération rapport hebdomadaire PDF:', error);
+      showToast('Erreur lors de la génération du rapport PDF hebdomadaire.', 'warning');
+    } finally {
+      setIsGeneratingWeeklyPdf(false);
+    }
   };
 
   const handleGoToTimetables = () => {
@@ -390,6 +471,17 @@ export const SessionSupervisionView: React.FC<SessionSupervisionViewProps> = ({
           </span>
         </div>
       </div>
+
+      {/* Graphique en secteurs : Répartition mensuelle Fait vs À rattraper */}
+      <SupervisionMonthlyPieChart
+        supervisions={safeSupervisions}
+        tutorFilter={tutorFilter}
+        tutorName={
+          tutorFilter !== 'all'
+            ? safeTutors.find((t) => t.id === tutorFilter)?.fullName
+            : undefined
+        }
+      />
 
       {/* Mode Switcher + Date Bar */}
       <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-4 shadow-sm space-y-4">
@@ -508,6 +600,19 @@ export const SessionSupervisionView: React.FC<SessionSupervisionViewProps> = ({
             >
               <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>Exporter CSV</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDownloadWeeklyPDF}
+              disabled={isGeneratingWeeklyPdf}
+              title={`Télécharger le rapport PDF de la semaine du ${weekDays[0]?.dateFr || ''} au ${weekDays[6]?.dateFr || ''}`}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 disabled:cursor-not-allowed px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition-colors cursor-pointer"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>
+                {isGeneratingWeeklyPdf ? 'Génération PDF...' : 'Rapport Semaine PDF'}
+              </span>
             </button>
           </div>
         </div>
@@ -1278,6 +1383,152 @@ export const SessionSupervisionView: React.FC<SessionSupervisionViewProps> = ({
           )}
         </div>
       )}
+
+      {/* SECTION HISTORIQUE : SÉANCES PRÉCÉDEMMENT MARQUÉES « RATTRAPÉ » */}
+      <section className="overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-sm">
+        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-850 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="rounded-xl bg-emerald-500/10 p-2 text-emerald-600 dark:text-emerald-400">
+              <History className="h-4 w-4" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Historique
+                </h3>
+                <span className="rounded-md bg-emerald-100 dark:bg-emerald-500/20 px-2 py-0.5 text-[11px] font-mono font-bold text-emerald-800 dark:text-emerald-300">
+                  {resolvedCatchUpHistory.length} séance
+                  {resolvedCatchUpHistory.length > 1 ? 's' : ''} rattrapée
+                  {resolvedCatchUpHistory.length > 1 ? 's' : ''}
+                </span>
+                {resolvedCatchUpHistory.length > 0 && (
+                  <span className="text-[11px] font-mono font-semibold text-slate-500 dark:text-slate-400">
+                    ({formatSessionHours(totalHistoryHours)})
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Liste des séances précédemment marquées comme « Rattrapé » avec leur date effective de rattrapage
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setIsHistoryExpanded((prev) => !prev)}
+            className="inline-flex items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
+          >
+            <span>{isHistoryExpanded ? 'Masquer' : 'Afficher'}</span>
+            {isHistoryExpanded ? (
+              <ChevronUp className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" />
+            )}
+          </button>
+        </div>
+
+        {isHistoryExpanded && (
+          <>
+            {resolvedCatchUpHistory.length === 0 ? (
+              <div className="py-10 px-4 text-center space-y-1.5">
+                <CalendarCheck className="h-8 w-8 text-slate-300 dark:text-slate-600 mx-auto" />
+                <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Aucune séance rattrapée dans l&apos;historique
+                </p>
+                <p className="text-[11px] text-slate-400">
+                  Dès qu&apos;une séance « À rattraper » est validée comme « Rattrapé », elle s&apos;affiche ici avec sa date effective.
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs text-slate-600 dark:text-slate-300">
+                  <thead className="bg-slate-100 dark:bg-slate-750 text-slate-700 dark:text-slate-200 uppercase tracking-wider text-[10px] font-semibold border-b border-slate-200 dark:border-slate-700">
+                    <tr>
+                      <th className="py-3 px-4">Date effective de rattrapage</th>
+                      <th className="py-3 px-4">Séance initiale prévue</th>
+                      <th className="py-3 px-4">Encadreur</th>
+                      <th className="py-3 px-4">Élève / Groupe &amp; Matière</th>
+                      <th className="py-3 px-4">Motif initial &amp; Observations</th>
+                      <th className="py-3 px-4 text-center">Statut</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
+                    {resolvedCatchUpHistory.map((rec) => {
+                      const effectiveDateFr = rec.catchUpDate
+                        ? formatISODateToFrench(rec.catchUpDate)
+                        : 'Date non précisée';
+                      return (
+                        <tr
+                          key={`history-${rec.id}`}
+                          className="hover:bg-emerald-50/30 dark:hover:bg-emerald-950/10 transition-colors"
+                        >
+                          <td className="py-3.5 px-4">
+                            <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 px-2.5 py-1 font-mono text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                              <CalendarCheck className="h-3.5 w-3.5 shrink-0" />
+                              <span>{effectiveDateFr}</span>
+                            </span>
+                            {rec.catchUpNotes && (
+                              <span className="block text-[11px] text-slate-500 dark:text-slate-400 italic mt-1">
+                                {rec.catchUpNotes}
+                              </span>
+                            )}
+                          </td>
+
+                          <td className="py-3.5 px-4">
+                            <span className="font-bold text-slate-900 dark:text-white block">
+                              {rec.dayOfWeek} {rec.dateFr}
+                            </span>
+                            <span className="text-[11px] font-mono text-indigo-600 dark:text-indigo-400">
+                              {rec.startTime}–{rec.endTime} ({formatSessionHours(rec.durationHours)})
+                            </span>
+                          </td>
+
+                          <td className="py-3.5 px-4">
+                            <span className="font-bold text-slate-900 dark:text-white block">
+                              {rec.tutorName}
+                            </span>
+                            <span className="text-[10px] font-mono text-slate-400">
+                              {rec.tutorMatricule || '—'}
+                            </span>
+                          </td>
+
+                          <td className="py-3.5 px-4">
+                            <span className="font-bold text-slate-900 dark:text-white block">
+                              {rec.groupName || rec.studentName}
+                            </span>
+                            <span className="text-[11px] text-indigo-600 dark:text-indigo-400 font-medium">
+                              {rec.subject}
+                              {rec.studentLevel ? ` · ${rec.studentLevel}` : ''}
+                            </span>
+                          </td>
+
+                          <td className="py-3.5 px-4 max-w-xs">
+                            <span className="text-xs text-slate-700 dark:text-slate-300 block">
+                              {rec.reason || (
+                                <span className="italic text-slate-400">Non précisé</span>
+                              )}
+                            </span>
+                            <span className="text-[10px] text-slate-400">
+                              Validé par {rec.agentName} ({rec.supervisedAt})
+                            </span>
+                          </td>
+
+                          <td className="py-3.5 px-4 text-center">
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 dark:bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700/60">
+                              <Check className="h-3 w-3" />
+                              Rattrapé
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>
+        )}
+      </section>
     </div>
   );
 };

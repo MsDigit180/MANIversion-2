@@ -321,6 +321,11 @@ interface AppContextType {
   ) => Promise<void>;
   updateSessionSupervisionReason: (supervisionId: string, reason: string) => Promise<void>;
   deleteSessionSupervision: (supervisionId: string) => Promise<void>;
+  supervisionViewMode: 'day' | 'week' | 'catchups';
+  setSupervisionViewMode: (mode: 'day' | 'week' | 'catchups') => void;
+  unreadCatchUpIds: string[];
+  markCatchUpAlertAsRead: (supervisionId: string) => void;
+  markAllCatchUpAlertsAsRead: () => void;
 
   // Relational Query Helpers
   getStudentPayments: (studentId: string) => PaymentReceipt[];
@@ -367,8 +372,22 @@ interface AppContextType {
   setFamilyPaymentTargetParent: (target: { guardianName: string; guardianPhone: string; studentIds?: string[] } | null) => void;
   selectedReceipt: PaymentReceipt | null;
   setSelectedReceipt: (r: PaymentReceipt | null) => void;
-  toastMessage: { text: string; type: 'success' | 'info' | 'warning' } | null;
-  showToast: (text: string, type?: 'success' | 'info' | 'warning') => void;
+  toastMessage: {
+    text: string;
+    type: 'success' | 'info' | 'warning';
+    actionLabel?: string;
+    onAction?: () => void;
+  } | null;
+  showToast: (
+    text: string,
+    type?: 'success' | 'info' | 'warning',
+    options?: {
+      durationMs?: number;
+      actionLabel?: string;
+      onAction?: () => void;
+    }
+  ) => void;
+  dismissToast: () => void;
 
   // Sidebar
   isSidebarCollapsed: boolean;
@@ -454,6 +473,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Navigation & Filters
   const [currentTab, setCurrentTab] = useState<TabKey>('dashboard');
+  const [supervisionViewMode, setSupervisionViewMode] = useState<'day' | 'week' | 'catchups'>('day');
   const [timePeriod, setTimePeriod] = useState<TimePeriod>('month');
   const [campus, setCampus] = useState<string>('Site Niamey 2000 (Siège Principal)');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -492,14 +512,88 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [selectedLoanForRepay, setSelectedLoanForRepay] = useState<CashLoan | null>(null);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
-  // Toast
-  const [toastMessage, setToastMessage] = useState<{ text: string; type: 'success' | 'info' | 'warning' } | null>(null);
+  const [unreadCatchUpIds, setUnreadCatchUpIds] = useState<string[]>([]);
+  const hasInitializedSupervisionsSnapshotRef = useRef(false);
+  const knownPendingCatchUpIdsRef = useRef<Set<string>>(new Set());
+  const recentlyNotifiedCatchUpIdsRef = useRef<Map<string, number>>(new Map());
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const showToast = (text: string, type: 'success' | 'info' | 'warning' = 'success') => {
-    setToastMessage({ text, type });
-    setTimeout(() => {
+  // Toast
+  const [toastMessage, setToastMessage] = useState<{
+    text: string;
+    type: 'success' | 'info' | 'warning';
+    actionLabel?: string;
+    onAction?: () => void;
+  } | null>(null);
+
+  const dismissToast = () => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setToastMessage(null);
+  };
+
+  const showToast = (
+    text: string,
+    type: 'success' | 'info' | 'warning' = 'success',
+    options?: {
+      durationMs?: number;
+      actionLabel?: string;
+      onAction?: () => void;
+    }
+  ) => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
+    setToastMessage({
+      text,
+      type,
+      actionLabel: options?.actionLabel,
+      onAction: options?.onAction,
+    });
+    const duration = options?.durationMs ?? 4500;
+    toastTimerRef.current = setTimeout(() => {
       setToastMessage(null);
-    }, 4000);
+      toastTimerRef.current = null;
+    }, duration);
+  };
+
+  const markCatchUpAlertAsRead = (supervisionId: string) => {
+    setUnreadCatchUpIds((prev) => prev.filter((id) => id !== supervisionId));
+  };
+
+  const markAllCatchUpAlertsAsRead = () => {
+    setUnreadCatchUpIds([]);
+  };
+
+  const triggerCatchUpRealtimeNotification = (
+    item: SessionSupervision,
+    extraCount = 0
+  ) => {
+    const now = Date.now();
+    const lastNotifiedAt = recentlyNotifiedCatchUpIdsRef.current.get(item.id) || 0;
+    if (now - lastNotifiedAt < 6000) return;
+
+    recentlyNotifiedCatchUpIdsRef.current.set(item.id, now);
+    setUnreadCatchUpIds((prev) => (prev.includes(item.id) ? prev : [item.id, ...prev]));
+
+    const targetLabel = item.groupName || item.studentName;
+    const baseText = `Séance « À rattraper » : ${item.subject} (${targetLabel}) · ${item.tutorName} (${item.dateFr})`;
+    const text =
+      extraCount > 0
+        ? `${baseText} (+${extraCount} autre${extraCount > 1 ? 's' : ''})`
+        : baseText;
+
+    showToast(text, 'warning', {
+      durationMs: 7000,
+      actionLabel: 'Voir',
+      onAction: () => {
+        setSupervisionViewMode('catchups');
+        setCurrentTab('supervision');
+        markCatchUpAlertAsRead(item.id);
+      },
+    });
   };
 
   // --- Real-time Firestore Listeners and Migration on Boot ---
@@ -761,6 +855,40 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               if (raw) list.push(raw);
             });
             setSessionSupervisions(list);
+
+            const pendingCatchUps = list.filter(
+              (s) =>
+                s &&
+                s.supervisionStatus === 'À rattraper' &&
+                s.catchUpStatus !== 'Rattrapé'
+            );
+            const nextPendingSet = new Set(pendingCatchUps.map((s) => s.id));
+
+            if (!hasInitializedSupervisionsSnapshotRef.current) {
+              knownPendingCatchUpIdsRef.current = nextPendingSet;
+              hasInitializedSupervisionsSnapshotRef.current = true;
+            } else {
+              const newlyFlagged = pendingCatchUps
+                .filter((item) => !knownPendingCatchUpIdsRef.current.has(item.id))
+                .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+
+              knownPendingCatchUpIdsRef.current = nextPendingSet;
+              setUnreadCatchUpIds((prev) => prev.filter((id) => nextPendingSet.has(id)));
+
+              if (newlyFlagged.length > 0) {
+                setUnreadCatchUpIds((prev) => {
+                  const nextIds = [...prev];
+                  for (const item of newlyFlagged) {
+                    if (!nextIds.includes(item.id)) nextIds.unshift(item.id);
+                  }
+                  return nextIds;
+                });
+                triggerCatchUpRealtimeNotification(
+                  newlyFlagged[0],
+                  newlyFlagged.length - 1
+                );
+              }
+            }
           },
           (err) => handleFirestoreError(err, OperationType.GET, COLLECTIONS.SESSION_SUPERVISIONS)
         );
@@ -3711,18 +3839,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return [record, ...prev];
     });
 
+    if (supervisionStatus === 'À rattraper' && record.catchUpStatus !== 'Rattrapé') {
+      knownPendingCatchUpIdsRef.current.add(id);
+    } else {
+      knownPendingCatchUpIdsRef.current.delete(id);
+      setUnreadCatchUpIds((prev) => prev.filter((x) => x !== id));
+    }
+
     await safeFirestoreWrite(
       setDoc(doc(db, COLLECTIONS.SESSION_SUPERVISIONS, id), sanitizeForFirestore(record)),
       1200
     );
 
     const targetLabel = slot.groupName || slot.studentName;
-    showToast(
-      supervisionStatus === 'Fait'
-        ? `Séance marquée "Fait" : ${slot.subject} (${targetLabel})`
-        : `Séance marquée "À rattraper" : ${slot.subject} (${targetLabel})`,
-      supervisionStatus === 'Fait' ? 'success' : 'warning'
-    );
+    if (supervisionStatus === 'À rattraper' && existing?.supervisionStatus !== 'À rattraper') {
+      triggerCatchUpRealtimeNotification(record);
+    } else {
+      showToast(
+        supervisionStatus === 'Fait'
+          ? `Séance marquée "Fait" : ${slot.subject} (${targetLabel})`
+          : `Séance "À rattraper" mise à jour : ${slot.subject} (${targetLabel})`,
+        supervisionStatus === 'Fait' ? 'success' : 'warning'
+      );
+    }
 
     return record;
   };
@@ -3821,6 +3960,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setSessionSupervisions((prev) =>
       prev.map((s) => (s.id === supervisionId ? updated : s))
     );
+    knownPendingCatchUpIdsRef.current.delete(supervisionId);
+    setUnreadCatchUpIds((prev) => prev.filter((id) => id !== supervisionId));
 
     await safeFirestoreWrite(
       setDoc(doc(db, COLLECTIONS.SESSION_SUPERVISIONS, supervisionId), sanitizeForFirestore(updated)),
@@ -3865,6 +4006,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const deleteSessionSupervision = async (supervisionId: string): Promise<void> => {
     setSessionSupervisions((prev) => prev.filter((s) => s.id !== supervisionId));
+    knownPendingCatchUpIdsRef.current.delete(supervisionId);
+    setUnreadCatchUpIds((prev) => prev.filter((id) => id !== supervisionId));
     await safeFirestoreWrite(
       deleteDoc(doc(db, COLLECTIONS.SESSION_SUPERVISIONS, supervisionId)),
       1200
@@ -3988,6 +4131,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         markSessionCatchUpDone,
         updateSessionSupervisionReason,
         deleteSessionSupervision,
+        supervisionViewMode,
+        setSupervisionViewMode,
+        unreadCatchUpIds,
+        markCatchUpAlertAsRead,
+        markAllCatchUpAlertsAsRead,
         getStudentPayments,
         getStudentExams,
         getStudentSupplies,
@@ -4032,6 +4180,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setSelectedReceipt,
         toastMessage,
         showToast,
+        dismissToast,
         isSidebarCollapsed,
         setIsSidebarCollapsed,
         toggleSidebar,
