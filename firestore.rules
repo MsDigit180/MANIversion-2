@@ -73,6 +73,22 @@ service cloud.firestore {
       allow read, write: if isValidId(loanId);
     }
 
+    match /sessionSupervisions/{supervisionId} {
+      allow read, delete: if isValidId(supervisionId);
+      allow create, update: if isValidId(supervisionId)
+        && request.resource.data.keys().hasAll([
+          'id', 'dateISO', 'dateFr', 'dayOfWeek', 'sessionSlotId',
+          'tutorId', 'tutorName', 'studentId', 'studentName', 'subject',
+          'startTime', 'endTime', 'durationHours', 'supervisionStatus',
+          'supervisedAt', 'updatedAt', 'agentId', 'agentName', 'agentRole'
+        ])
+        && request.resource.data.id is string && request.resource.data.id.size() <= 128
+        && request.resource.data.dateISO is string && request.resource.data.dateISO.size() <= 20
+        && request.resource.data.supervisionStatus in ['Fait', 'À rattraper']
+        && (!('catchUpStatus' in request.resource.data) || request.resource.data.catchUpStatus == null || request.resource.data.catchUpStatus in ['En attente', 'Rattrapé'])
+        && (!('reason' in request.resource.data) || request.resource.data.reason == null || (request.resource.data.reason is string && request.resource.data.reason.size() <= 500));
+    }
+
     match /test/{testId} {
       allow read, write: if true;
     }

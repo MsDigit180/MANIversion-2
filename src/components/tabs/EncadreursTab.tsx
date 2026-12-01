@@ -23,6 +23,7 @@ import {
   CalendarDays,
   FileSpreadsheet,
   MapPin,
+  ClipboardCheck,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { Tutor, Student } from '../../types';
@@ -31,6 +32,7 @@ import { ConfirmDeleteModal } from '../modals/ConfirmDeleteModal';
 import { AssignTutorToGroupModal } from '../modals/AssignTutorToGroupModal';
 import { TutorScheduleModal } from '../modals/TutorScheduleModal';
 import { OfficialAssignmentTableA4Document } from '../encadreurs/OfficialAssignmentTableA4Document';
+import { SessionSupervisionView } from '../encadreurs/SessionSupervisionView';
 import {
   downloadTutorAssignmentPDF,
   downloadTutorTimetablePDF,
@@ -74,10 +76,14 @@ export const EncadreursTab: React.FC = () => {
     setSelectedTutorForSalary,
     salaryPayments,
     deleteSalaryPayment,
+    sessionSupervisions,
     campus,
   } = useApp();
 
-  const [activeView, setActiveView] = useState<'annuaire' | 'planning' | 'emploi_du_temps' | 'salaires'>('annuaire');
+  const [activeView, setActiveView] = useState<'annuaire' | 'planning' | 'emploi_du_temps' | 'supervision' | 'salaires'>('annuaire');
+  const pendingCatchUpsCount = (sessionSupervisions || []).filter(
+    (s) => s && s.supervisionStatus === 'À rattraper' && s.catchUpStatus !== 'Rattrapé'
+  ).length;
   const [search, setSearch] = useState('');
   const [genderFilter, setGenderFilter] = useState<string>('all');
   const [levelFilter, setLevelFilter] = useState<string>('all');
@@ -346,6 +352,22 @@ export const EncadreursTab: React.FC = () => {
             <span>Emplois du Temps</span>
           </button>
           <button
+            onClick={() => setActiveView('supervision')}
+            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
+              activeView === 'supervision'
+                ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <ClipboardCheck className="h-4 w-4" />
+            <span>Supervision des Séances</span>
+            {pendingCatchUpsCount > 0 && (
+              <span className="px-1.5 py-0.2 rounded-full bg-amber-500 text-white font-mono text-[10px] font-bold">
+                {pendingCatchUpsCount}
+              </span>
+            )}
+          </button>
+          <button
             onClick={() => setActiveView('salaires')}
             className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
               activeView === 'salaires'
@@ -414,6 +436,7 @@ export const EncadreursTab: React.FC = () => {
       </div>
 
       {/* Filter and Search Bar */}
+      {activeView !== 'supervision' && (
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-4 shadow-sm">
         <div className="flex flex-1 flex-wrap items-center gap-3">
           <div className="relative flex-1 max-w-sm">
@@ -477,6 +500,7 @@ export const EncadreursTab: React.FC = () => {
           )}
         </div>
       </div>
+      )}
 
       {/* VUE 1 : ANNUAIRE DES ENCADREURS & VOLUMES HORAIRES DÉDUITS */}
       {activeView === 'annuaire' && (
@@ -1300,6 +1324,13 @@ export const EncadreursTab: React.FC = () => {
             </>
           )}
         </div>
+      )}
+
+      {/* VUE 5 : SUPERVISION DES SÉANCES DE COURS (FAIT / À RATTRAPER) */}
+      {activeView === 'supervision' && (
+        <SessionSupervisionView
+          onOpenTimetables={() => setActiveView('emploi_du_temps')}
+        />
       )}
 
       {/* Add / Edit Tutor Modal */}

@@ -174,6 +174,7 @@ export const COLLECTIONS = {
   EXPENSES: 'expenses',
   ADMIN_MEMOS: 'adminMemos',
   CASH_LOANS: 'cashLoans',
+  SESSION_SUPERVISIONS: 'sessionSupervisions',
 } as const;
 
 export { doc, setDoc, getDocs, onSnapshot, deleteDoc, collection };

@@ -2,7 +2,7 @@ export type NetworkStatus = 'online' | 'offline' | 'syncing';
 
 export type TimePeriod = 'today' | 'week' | 'month' | 'term' | 'year';
 
-export type TabKey = 'dashboard' | 'inscriptions' | 'paiements' | 'depenses' | 'concours' | 'encadreurs' | 'boutique' | 'settings';
+export type TabKey = 'dashboard' | 'inscriptions' | 'paiements' | 'depenses' | 'concours' | 'encadreurs' | 'supervision' | 'boutique' | 'settings';
 
 export type ThemeMode = 'dark' | 'light';
 
@@ -265,6 +265,44 @@ export interface TutoringSession {
   notes?: string;
   date: string;
   status: 'Planifiée' | 'Effectuée' | 'Annulée';
+}
+
+export type SessionSupervisionStatus = 'Fait' | 'À rattraper';
+
+export type CatchUpStatus = 'En attente' | 'Rattrapé';
+
+export interface SessionSupervision {
+  id: string;
+  dateISO: string; // Format YYYY-MM-DD (ex: "2026-12-01")
+  dateFr: string; // Format DD/MM/YYYY (ex: "01/12/2026")
+  dayOfWeek: string; // ex: "Lundi", "Mardi"...
+  sessionSlotId: string; // ID du créneau dans tutor.sessions
+  tutorId: string;
+  tutorName: string;
+  tutorMatricule?: string;
+  tutorAvatar?: string;
+  studentId: string;
+  studentName: string;
+  studentLevel?: string;
+  groupId?: string;
+  groupName?: string;
+  subject: string;
+  startTime: string;
+  endTime: string;
+  durationHours: number;
+  location?: string;
+  supervisionStatus: SessionSupervisionStatus;
+  reason?: string; // Motif / observation (ex: Absence élève, Empêchement encadreur...)
+  catchUpStatus?: CatchUpStatus; // Pour les séances "À rattraper"
+  catchUpDate?: string; // Date du rattrapage effectué (YYYY-MM-DD ou DD/MM/YYYY)
+  catchUpNotes?: string;
+  supervisedAt: string; // Horodatage lisible
+  updatedAt: string; // ISO string
+  syncStatus: SyncState;
+  agentId: string;
+  agentName: string;
+  agentRole: AgentRole;
+  agentAvatar?: string;
 }
 
 export interface Tutor {

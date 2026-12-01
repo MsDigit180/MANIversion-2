@@ -18,6 +18,7 @@ import { PaiementsTab } from './components/tabs/PaiementsTab';
 import { DepensesCaisseTab } from './components/tabs/DepensesCaisseTab';
 import { ConcoursTab } from './components/tabs/ConcoursTab';
 import { EncadreursTab } from './components/tabs/EncadreursTab';
+import { SessionSupervisionView } from './components/encadreurs/SessionSupervisionView';
 import { BoutiqueTab } from './components/tabs/BoutiqueTab';
 import { SettingsTab } from './components/tabs/SettingsTab';
 import { NewEnrollmentModal } from './components/modals/NewEnrollmentModal';
@@ -249,6 +250,7 @@ const DashboardContent: React.FC = () => {
                     {currentTab === 'depenses' && 'Dépenses, Salaires & État de Caisse'}
                     {currentTab === 'concours' && 'Pôle Concours Fonction Publique'}
                     {currentTab === 'encadreurs' && 'Gestion Pédagogique des Encadreurs'}
+                    {currentTab === 'supervision' && 'Supervision & Contrôle des Séances'}
                     {currentTab === 'boutique' && 'Fournitures & Magasin Central'}
                     {currentTab === 'settings' && 'Paramètres, Sécurité & Profil'}
                   </span>
@@ -260,6 +262,7 @@ const DashboardContent: React.FC = () => {
                   {currentTab === 'depenses' && 'Dépenses & Solde Net en Caisse'}
                   {currentTab === 'concours' && 'Inscriptions & Dossiers Concours Directs'}
                   {currentTab === 'encadreurs' && 'Annuaire des Encadreurs & Suivi des Séances'}
+                  {currentTab === 'supervision' && 'Supervision des Séances de Cours (Fait / À rattraper)'}
                   {currentTab === 'boutique' && 'Vente & Inventaire des Fournitures'}
                   {currentTab === 'settings' && 'Paramètres Généraux & Gestion des Identifiants'}
                 </h1>
@@ -416,6 +419,9 @@ const DashboardContent: React.FC = () => {
             {currentTab === 'depenses' && <DepensesCaisseTab />}
             {currentTab === 'concours' && <ConcoursTab />}
             {currentTab === 'encadreurs' && <EncadreursTab />}
+            {currentTab === 'supervision' && (
+              <SessionSupervisionView onOpenTimetables={() => setCurrentTab('encadreurs')} />
+            )}
             {currentTab === 'boutique' && <BoutiqueTab />}
             {currentTab === 'settings' && <SettingsTab />}
           </div>

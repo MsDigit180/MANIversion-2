@@ -272,6 +272,45 @@
         "agentAvatar": { "type": "string", "maxLength": 1000000 }
       },
       "required": ["id", "loanNumber", "borrowerName", "principalAmount", "repaidAmount", "remainingAmount", "paymentMethod", "loanDate", "reason", "status", "repayments", "agentId", "agentName", "agentRole"]
+    },
+    "SessionSupervision": {
+      "title": "SessionSupervision",
+      "description": "Daily supervision record tracking whether each scheduled timetable session was held (Fait) or needs make-up (À rattraper)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "dateISO": { "type": "string", "maxLength": 20 },
+        "dateFr": { "type": "string", "maxLength": 20 },
+        "dayOfWeek": { "type": "string", "maxLength": 30 },
+        "sessionSlotId": { "type": "string", "maxLength": 128 },
+        "tutorId": { "type": "string", "maxLength": 128 },
+        "tutorName": { "type": "string", "maxLength": 150 },
+        "tutorMatricule": { "type": "string", "maxLength": 100 },
+        "tutorAvatar": { "type": "string", "maxLength": 1000000 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 150 },
+        "studentLevel": { "type": "string", "maxLength": 100 },
+        "groupId": { "type": "string", "maxLength": 128 },
+        "groupName": { "type": "string", "maxLength": 150 },
+        "subject": { "type": "string", "maxLength": 150 },
+        "startTime": { "type": "string", "maxLength": 20 },
+        "endTime": { "type": "string", "maxLength": 20 },
+        "durationHours": { "type": "number" },
+        "location": { "type": "string", "maxLength": 200 },
+        "supervisionStatus": { "type": "string", "enum": ["Fait", "À rattraper"] },
+        "reason": { "type": "string", "maxLength": 500 },
+        "catchUpStatus": { "type": "string", "enum": ["En attente", "Rattrapé"] },
+        "catchUpDate": { "type": "string", "maxLength": 30 },
+        "catchUpNotes": { "type": "string", "maxLength": 500 },
+        "supervisedAt": { "type": "string", "maxLength": 100 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "syncStatus": { "type": "string", "maxLength": 50 },
+        "agentId": { "type": "string", "maxLength": 128 },
+        "agentName": { "type": "string", "maxLength": 150 },
+        "agentRole": { "type": "string", "maxLength": 100 },
+        "agentAvatar": { "type": "string", "maxLength": 1000000 }
+      },
+      "required": ["id", "dateISO", "dateFr", "dayOfWeek", "sessionSlotId", "tutorId", "tutorName", "studentId", "studentName", "subject", "startTime", "endTime", "durationHours", "supervisionStatus", "supervisedAt", "updatedAt", "agentId", "agentName", "agentRole"]
     }
   },
   "firestore": {
@@ -322,6 +361,10 @@
     "/cashLoans/{loanId}": {
       "schema": "CashLoan",
       "description": "Cash register loans granted and repayments returned to treasury"
+    },
+    "/sessionSupervisions/{supervisionId}": {
+      "schema": "SessionSupervision",
+      "description": "Supervision records for scheduled timetable sessions (Fait / À rattraper)"
     }
   }
 }

@@ -17,6 +17,7 @@ import {
   Shield,
   UserCheck,
   Wallet,
+  ClipboardCheck,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { TabKey } from '../../types';
@@ -37,7 +38,12 @@ export const Sidebar: React.FC = () => {
     isSyncing,
     triggerSync,
     payments,
+    sessionSupervisions,
   } = useApp();
+
+  const pendingCatchUpsCount = (sessionSupervisions || []).filter(
+    (s) => s && s.supervisionStatus === 'À rattraper' && s.catchUpStatus !== 'Rattrapé'
+  ).length;
 
   // Navigation items mapping
   const navItems: { key: TabKey; label: string; icon: React.FC<{ className?: string }>; count?: number }[] = [
@@ -47,6 +53,7 @@ export const Sidebar: React.FC = () => {
     { key: 'depenses', label: 'Dépenses & Caisse', icon: Wallet },
     { key: 'concours', label: 'Concours Professionnels', icon: GraduationCap },
     { key: 'encadreurs', label: 'Gestion des Encadreurs', icon: UserCheck },
+    { key: 'supervision', label: 'Supervision des Séances', icon: ClipboardCheck, count: pendingCatchUpsCount },
     { key: 'boutique', label: 'Boutique & Stocks', icon: Package },
     { key: 'settings', label: 'Paramètres & Sécurité', icon: Settings },
   ];
@@ -153,7 +160,22 @@ export const Sidebar: React.FC = () => {
                   isActive ? 'text-white' : 'text-slate-500 dark:text-slate-400 group-hover:text-slate-800 dark:group-hover:text-white'
                 }`}
               />
-              {!isSidebarCollapsed && <span className="truncate">{item.label}</span>}
+              {!isSidebarCollapsed && (
+                <div className="flex flex-1 items-center justify-between min-w-0">
+                  <span className="truncate">{item.label}</span>
+                  {typeof item.count === 'number' && item.count > 0 && (
+                    <span
+                      className={`ml-2 px-1.5 py-0.5 rounded-full font-mono text-[10px] font-bold shrink-0 ${
+                        isActive
+                          ? 'bg-white/20 text-white'
+                          : 'bg-amber-500 text-white'
+                      }`}
+                    >
+                      {item.count}
+                    </span>
+                  )}
+                </div>
+              )}
             </button>
           );
         })}

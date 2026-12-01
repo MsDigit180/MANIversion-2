@@ -25,8 +25,16 @@ import {
   MemoCategory,
   CashLoan,
   LoanRepayment,
+  TutoringSession,
+  SessionSupervision,
+  SessionSupervisionStatus,
 } from '../types';
-import { calculateMonthlyHours } from '../utils/dateUtils';
+import { calculateMonthlyHours, formatISODateToFrench } from '../utils/dateUtils';
+import {
+  buildSessionSupervisionId,
+  getFrenchDayFromISO,
+} from '../utils/sessionSupervisionUtils';
+import { calculateSlotDurationHours } from '../utils/tutorScheduleUtils';
 import { validateTutorAssignment, isPrimaryStudent, calculateTutorWeeklySessions } from '../utils/tutorAssignmentValidation';
 import { extractTutoringGroups } from '../utils/groupUtils';
 import {
@@ -295,6 +303,24 @@ interface AppContextType {
   togglePinAdminMemo: (id: string) => Promise<void>;
   toggleCompleteAdminMemo: (id: string) => Promise<void>;
   deleteAdminMemo: (id: string) => Promise<void>;
+  sessionSupervisions: SessionSupervision[];
+  recordSessionSupervision: (data: {
+    dateISO: string;
+    tutor: Tutor;
+    slot: TutoringSession;
+    supervisionStatus: SessionSupervisionStatus;
+    reason?: string;
+  }) => Promise<SessionSupervision>;
+  bulkMarkSessionsDone: (
+    items: Array<{ dateISO: string; tutor: Tutor; slot: TutoringSession }>
+  ) => Promise<void>;
+  markSessionCatchUpDone: (
+    supervisionId: string,
+    catchUpDate?: string,
+    catchUpNotes?: string
+  ) => Promise<void>;
+  updateSessionSupervisionReason: (supervisionId: string, reason: string) => Promise<void>;
+  deleteSessionSupervision: (supervisionId: string) => Promise<void>;
 
   // Relational Query Helpers
   getStudentPayments: (studentId: string) => PaymentReceipt[];
@@ -424,6 +450,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [cashLoans, setCashLoans] = useState<CashLoan[]>([]);
   const [adminMemos, setAdminMemos] = useState<AdminMemo[]>([]);
+  const [sessionSupervisions, setSessionSupervisions] = useState<SessionSupervision[]>([]);
 
   // Navigation & Filters
   const [currentTab, setCurrentTab] = useState<TabKey>('dashboard');
@@ -723,6 +750,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           (err) => handleFirestoreError(err, OperationType.GET, COLLECTIONS.CASH_LOANS)
         );
         unsubscribes.push(unsubCashLoans);
+
+        // 14. Session Supervisions Listener (Contrôle de tenue des séances : Fait / À rattraper)
+        const unsubSupervisions = onSnapshot(
+          collection(db, COLLECTIONS.SESSION_SUPERVISIONS),
+          (snapshot) => {
+            const list: SessionSupervision[] = [];
+            snapshot.forEach((docSnap) => {
+              const raw = docSnap.data() as SessionSupervision;
+              if (raw) list.push(raw);
+            });
+            setSessionSupervisions(list);
+          },
+          (err) => handleFirestoreError(err, OperationType.GET, COLLECTIONS.SESSION_SUPERVISIONS)
+        );
+        unsubscribes.push(unsubSupervisions);
         setIsLoading(false);
       } catch (e) {
         console.warn('Firestore realtime notice:', e);
@@ -3595,6 +3637,241 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast('Note supprimée de l\'aide-mémoire.', 'info');
   };
 
+  const recordSessionSupervision = async (data: {
+    dateISO: string;
+    tutor: Tutor;
+    slot: TutoringSession;
+    supervisionStatus: SessionSupervisionStatus;
+    reason?: string;
+  }): Promise<SessionSupervision> => {
+    const { dateISO, tutor, slot, supervisionStatus, reason } = data;
+    const id = buildSessionSupervisionId(dateISO, tutor.id, slot.id);
+    const existing = sessionSupervisions.find((s) => s.id === id);
+    const nowIso = new Date().toISOString();
+    const supervisedAt = getCurrentFrenchDateTime();
+    const durationHours =
+      typeof slot.durationHours === 'number' && slot.durationHours > 0
+        ? slot.durationHours
+        : calculateSlotDurationHours(slot.startTime, slot.endTime) || 1.5;
+
+    const cleanReason = (reason !== undefined ? reason : existing?.reason || '').trim().slice(0, 500);
+
+    const record: SessionSupervision = {
+      id,
+      dateISO: dateISO.slice(0, 20),
+      dateFr: formatISODateToFrench(dateISO),
+      dayOfWeek: slot.dayOfWeek || getFrenchDayFromISO(dateISO),
+      sessionSlotId: slot.id,
+      tutorId: tutor.id,
+      tutorName: tutor.fullName,
+      tutorMatricule: tutor.matricule,
+      tutorAvatar: tutor.avatar,
+      studentId: slot.studentId,
+      studentName: slot.studentName,
+      studentLevel: slot.studentLevel,
+      groupId: slot.groupId,
+      groupName: slot.groupName,
+      subject: slot.subject,
+      startTime: slot.startTime,
+      endTime: slot.endTime,
+      durationHours,
+      location: slot.location,
+      supervisionStatus,
+      ...(cleanReason ? { reason: cleanReason } : {}),
+      ...(supervisionStatus === 'À rattraper'
+        ? {
+            catchUpStatus:
+              existing?.supervisionStatus === 'À rattraper' && existing.catchUpStatus
+                ? existing.catchUpStatus
+                : 'En attente',
+            ...(existing?.supervisionStatus === 'À rattraper' && existing.catchUpDate
+              ? { catchUpDate: existing.catchUpDate }
+              : {}),
+            ...(existing?.supervisionStatus === 'À rattraper' && existing.catchUpNotes
+              ? { catchUpNotes: existing.catchUpNotes }
+              : {}),
+          }
+        : {}),
+      supervisedAt,
+      updatedAt: nowIso,
+      syncStatus: 'synced',
+      agentId: currentUser.id,
+      agentName: currentUser.fullName,
+      agentRole: currentUser.role,
+      agentAvatar: currentUser.avatar,
+    };
+
+    setSessionSupervisions((prev) => {
+      const idx = prev.findIndex((item) => item.id === id);
+      if (idx >= 0) {
+        const next = [...prev];
+        next[idx] = record;
+        return next;
+      }
+      return [record, ...prev];
+    });
+
+    await safeFirestoreWrite(
+      setDoc(doc(db, COLLECTIONS.SESSION_SUPERVISIONS, id), sanitizeForFirestore(record)),
+      1200
+    );
+
+    const targetLabel = slot.groupName || slot.studentName;
+    showToast(
+      supervisionStatus === 'Fait'
+        ? `Séance marquée "Fait" : ${slot.subject} (${targetLabel})`
+        : `Séance marquée "À rattraper" : ${slot.subject} (${targetLabel})`,
+      supervisionStatus === 'Fait' ? 'success' : 'warning'
+    );
+
+    return record;
+  };
+
+  const bulkMarkSessionsDone = async (
+    items: Array<{ dateISO: string; tutor: Tutor; slot: TutoringSession }>
+  ): Promise<void> => {
+    if (!items || items.length === 0) return;
+    const nowIso = new Date().toISOString();
+    const supervisedAt = getCurrentFrenchDateTime();
+
+    const newRecords: SessionSupervision[] = items.map(({ dateISO, tutor, slot }) => {
+      const id = buildSessionSupervisionId(dateISO, tutor.id, slot.id);
+      const durationHours =
+        typeof slot.durationHours === 'number' && slot.durationHours > 0
+          ? slot.durationHours
+          : calculateSlotDurationHours(slot.startTime, slot.endTime) || 1.5;
+
+      return {
+        id,
+        dateISO: dateISO.slice(0, 20),
+        dateFr: formatISODateToFrench(dateISO),
+        dayOfWeek: slot.dayOfWeek || getFrenchDayFromISO(dateISO),
+        sessionSlotId: slot.id,
+        tutorId: tutor.id,
+        tutorName: tutor.fullName,
+        tutorMatricule: tutor.matricule,
+        tutorAvatar: tutor.avatar,
+        studentId: slot.studentId,
+        studentName: slot.studentName,
+        studentLevel: slot.studentLevel,
+        groupId: slot.groupId,
+        groupName: slot.groupName,
+        subject: slot.subject,
+        startTime: slot.startTime,
+        endTime: slot.endTime,
+        durationHours,
+        location: slot.location,
+        supervisionStatus: 'Fait',
+        supervisedAt,
+        updatedAt: nowIso,
+        syncStatus: 'synced',
+        agentId: currentUser.id,
+        agentName: currentUser.fullName,
+        agentRole: currentUser.role,
+        agentAvatar: currentUser.avatar,
+      };
+    });
+
+    const recordMap = new Map(newRecords.map((r) => [r.id, r]));
+    setSessionSupervisions((prev) => {
+      const filtered = prev.filter((item) => !recordMap.has(item.id));
+      return [...newRecords, ...filtered];
+    });
+
+    await safeFirestoreWrite(
+      Promise.all(
+        newRecords.map((rec) =>
+          setDoc(doc(db, COLLECTIONS.SESSION_SUPERVISIONS, rec.id), sanitizeForFirestore(rec))
+        )
+      ),
+      1500
+    );
+
+    showToast(
+      `${newRecords.length} séance${newRecords.length > 1 ? 's' : ''} validée${newRecords.length > 1 ? 's' : ''} comme "Fait".`,
+      'success'
+    );
+  };
+
+  const markSessionCatchUpDone = async (
+    supervisionId: string,
+    catchUpDate?: string,
+    catchUpNotes?: string
+  ): Promise<void> => {
+    const existing = sessionSupervisions.find((s) => s.id === supervisionId);
+    if (!existing) return;
+
+    const nowIso = new Date().toISOString();
+    const resolvedDate = (catchUpDate || new Date().toISOString().slice(0, 10)).slice(0, 30);
+    const cleanNotes = (catchUpNotes || '').trim().slice(0, 500);
+
+    const updated: SessionSupervision = {
+      ...existing,
+      supervisionStatus: 'À rattraper',
+      catchUpStatus: 'Rattrapé',
+      catchUpDate: resolvedDate,
+      ...(cleanNotes ? { catchUpNotes: cleanNotes } : {}),
+      updatedAt: nowIso,
+      agentId: currentUser.id,
+      agentName: currentUser.fullName,
+      agentRole: currentUser.role,
+      agentAvatar: currentUser.avatar,
+    };
+
+    setSessionSupervisions((prev) =>
+      prev.map((s) => (s.id === supervisionId ? updated : s))
+    );
+
+    await safeFirestoreWrite(
+      setDoc(doc(db, COLLECTIONS.SESSION_SUPERVISIONS, supervisionId), sanitizeForFirestore(updated)),
+      1200
+    );
+
+    showToast(
+      `Rattrapage confirmé pour ${existing.subject} (${existing.groupName || existing.studentName}).`,
+      'success'
+    );
+  };
+
+  const updateSessionSupervisionReason = async (
+    supervisionId: string,
+    reason: string
+  ): Promise<void> => {
+    const existing = sessionSupervisions.find((s) => s.id === supervisionId);
+    if (!existing) return;
+
+    const cleanReason = reason.trim().slice(0, 500);
+    const updated: SessionSupervision = {
+      ...existing,
+      updatedAt: new Date().toISOString(),
+    };
+    if (cleanReason) {
+      updated.reason = cleanReason;
+    } else {
+      delete updated.reason;
+    }
+
+    setSessionSupervisions((prev) =>
+      prev.map((s) => (s.id === supervisionId ? updated : s))
+    );
+
+    await safeFirestoreWrite(
+      setDoc(doc(db, COLLECTIONS.SESSION_SUPERVISIONS, supervisionId), sanitizeForFirestore(updated)),
+      1200
+    );
+
+    showToast('Observation enregistrée.', 'info');
+  };
+
+  const deleteSessionSupervision = async (supervisionId: string): Promise<void> => {
+    setSessionSupervisions((prev) => prev.filter((s) => s.id !== supervisionId));
+    await safeFirestoreWrite(
+      deleteDoc(doc(db, COLLECTIONS.SESSION_SUPERVISIONS, supervisionId)),
+      1200
+    );
+    showToast('Contrôle réinitialisé pour ce créneau.', 'info');
+  };
+
   return (
     <AppContext.Provider
       value={{
@@ -3705,6 +3982,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         togglePinAdminMemo,
         toggleCompleteAdminMemo,
         deleteAdminMemo,
+        sessionSupervisions,
+        recordSessionSupervision,
+        bulkMarkSessionsDone,
+        markSessionCatchUpDone,
+        updateSessionSupervisionReason,
+        deleteSessionSupervision,
         getStudentPayments,
         getStudentExams,
         getStudentSupplies,
