@@ -116,7 +116,11 @@ export function getScheduledOccurrencesForDate(
     if (!tutor || !Array.isArray(tutor.sessions)) continue;
     for (const slot of tutor.sessions) {
       if (!slot || slot.status === 'Annulée') continue;
-      if ((slot.dayOfWeek || '').trim().toLowerCase() !== targetDayLower) continue;
+      if (slot.specificDateISO) {
+        if (slot.specificDateISO !== dateISO) continue;
+      } else if ((slot.dayOfWeek || '').trim().toLowerCase() !== targetDayLower) {
+        continue;
+      }
 
       const supervisionId = buildSessionSupervisionId(dateISO, tutor.id, slot.id);
       const supervision =

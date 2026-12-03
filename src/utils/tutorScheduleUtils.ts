@@ -79,7 +79,13 @@ export function sortTutorSessions(sessions: TutoringSession[] = []): TutoringSes
  */
 export function findScheduleOverlap(
   sessions: TutoringSession[],
-  candidate: { dayOfWeek: string; startTime: string; endTime: string; status?: TutoringSession['status'] },
+  candidate: {
+    dayOfWeek: string;
+    startTime: string;
+    endTime: string;
+    status?: TutoringSession['status'];
+    specificDateISO?: string;
+  },
   excludeSessionId?: string
 ): TutoringSession | null {
   if (candidate.status === 'Annulée') return null;
@@ -92,6 +98,9 @@ export function findScheduleOverlap(
   for (const s of sessions || []) {
     if (!s || s.id === excludeSessionId || s.status === 'Annulée') continue;
     if ((s.dayOfWeek || '').trim().toLowerCase() !== candDay) continue;
+    if (candidate.specificDateISO && s.specificDateISO && candidate.specificDateISO !== s.specificDateISO) {
+      continue;
+    }
 
     const sStart = parseTimeToMinutes(s.startTime);
     const sEnd = parseTimeToMinutes(s.endTime);

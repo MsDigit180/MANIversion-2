@@ -20,6 +20,7 @@ import { DepensesCaisseTab } from './components/tabs/DepensesCaisseTab';
 import { ConcoursTab } from './components/tabs/ConcoursTab';
 import { FormationsTab } from './components/tabs/FormationsTab';
 import { EncadreursTab } from './components/tabs/EncadreursTab';
+import { EmploiDuTempsTab } from './components/tabs/EmploiDuTempsTab';
 import { SessionSupervisionView } from './components/encadreurs/SessionSupervisionView';
 import { BoutiqueTab } from './components/tabs/BoutiqueTab';
 import { SettingsTab } from './components/tabs/SettingsTab';
@@ -264,6 +265,7 @@ const DashboardContent: React.FC = () => {
                     {currentTab === 'concours' && 'Pôle Concours Fonction Publique'}
                     {currentTab === 'formations' && 'Organisation de Formations Uniques'}
                     {currentTab === 'encadreurs' && 'Gestion Pédagogique des Encadreurs'}
+                    {currentTab === 'emploi_du_temps' && 'Emploi du Temps Général Hebdomadaire'}
                     {currentTab === 'supervision' && 'Supervision & Contrôle des Séances'}
                     {currentTab === 'boutique' && 'Fournitures & Magasin Central'}
                     {currentTab === 'settings' && 'Paramètres, Sécurité & Profil'}
@@ -278,6 +280,7 @@ const DashboardContent: React.FC = () => {
                   {currentTab === 'concours' && 'Inscriptions & Dossiers Concours Directs'}
                   {currentTab === 'formations' && 'Catalogue & Organisation des Formations Uniques'}
                   {currentTab === 'encadreurs' && 'Annuaire des Encadreurs & Suivi des Séances'}
+                  {currentTab === 'emploi_du_temps' && 'Emploi du Temps Général par Semaine'}
                   {currentTab === 'supervision' && 'Supervision des Séances de Cours (Fait / À rattraper)'}
                   {currentTab === 'boutique' && 'Vente & Inventaire des Fournitures'}
                   {currentTab === 'settings' && 'Paramètres Généraux & Gestion des Identifiants'}
@@ -490,6 +493,7 @@ const DashboardContent: React.FC = () => {
             {currentTab === 'concours' && <ConcoursTab />}
             {currentTab === 'formations' && <FormationsTab />}
             {currentTab === 'encadreurs' && <EncadreursTab />}
+            {currentTab === 'emploi_du_temps' && <EmploiDuTempsTab />}
             {currentTab === 'supervision' && (
               <SessionSupervisionView onOpenTimetables={() => setCurrentTab('encadreurs')} />
             )}

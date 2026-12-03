@@ -2,7 +2,7 @@ export type NetworkStatus = 'online' | 'offline' | 'syncing';
 
 export type TimePeriod = 'today' | 'week' | 'month' | 'term' | 'year';
 
-export type TabKey = 'dashboard' | 'inscriptions' | 'suivi' | 'formations' | 'paiements' | 'depenses' | 'concours' | 'encadreurs' | 'supervision' | 'boutique' | 'settings';
+export type TabKey = 'dashboard' | 'inscriptions' | 'suivi' | 'formations' | 'paiements' | 'depenses' | 'concours' | 'encadreurs' | 'emploi_du_temps' | 'supervision' | 'boutique' | 'settings';
 
 export type ThemeMode = 'dark' | 'light';
 
@@ -264,6 +264,7 @@ export interface TutoringSession {
   location?: string; // e.g. "Centre Niamey 2000", "À domicile", "En ligne"
   notes?: string;
   date: string;
+  specificDateISO?: string; // Optionnel (YYYY-MM-DD) pour une séance ponctuelle rattachée à une semaine précise
   status: 'Planifiée' | 'Effectuée' | 'Annulée';
 }
 

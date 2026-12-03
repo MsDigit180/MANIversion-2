@@ -3009,6 +3009,218 @@ export const downloadFormationCertificatePDF = async (params: {
   doc.save(filename);
 };
 
+export interface GeneralWeeklyTimetablePDFDay {
+  dayOfWeek: string;
+  dateFr: string;
+  totalHours: number;
+  slots: Array<{
+    startTime: string;
+    endTime: string;
+    durationHours: number;
+    subject: string;
+    targetName: string;
+    isGroup: boolean;
+    studentLevel?: string;
+    tutorName: string;
+    location?: string;
+    isSpecificDate?: boolean;
+    statusLabel: string;
+  }>;
+}
+
+export const downloadGeneralWeeklyTimetablePDF = async (params: {
+  isoWeek: number;
+  weekStartFr: string;
+  weekEndFr: string;
+  days: GeneralWeeklyTimetablePDFDay[];
+  totalSessions: number;
+  totalHours: number;
+  activeTutorsCount: number;
+  distinctTargetsCount: number;
+  campusName?: string;
+  filterLabel?: string;
+  agentName?: string;
+}): Promise<void> => {
+  const {
+    isoWeek,
+    weekStartFr,
+    weekEndFr,
+    days,
+    totalSessions,
+    totalHours,
+    activeTutorsCount,
+    distinctTargetsCount,
+    campusName,
+    filterLabel,
+    agentName,
+  } = params;
+
+  const doc = new jsPDF({
+    orientation: 'landscape',
+    unit: 'mm',
+    format: 'a4',
+  });
+
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const logoDataUrl = await getLogoDataUrl();
+
+  // Header
+  doc.setFillColor(15, 23, 42);
+  doc.rect(0, 0, pageWidth, 29, 'F');
+  doc.setFillColor(79, 70, 229);
+  doc.rect(0, 29, pageWidth, 1.5, 'F');
+
+  if (logoDataUrl) {
+    try {
+      doc.addImage(logoDataUrl, 'PNG', 12, 4, 21, 21);
+    } catch {
+      // ignore
+    }
+  }
+
+  const textX = logoDataUrl ? 37 : 14;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(13);
+  doc.setTextColor(255, 255, 255);
+  doc.text(CAB_APPUIS_INFO.name, textX, 11.5);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(199, 210, 254);
+  doc.text(
+    `${CAB_APPUIS_INFO.subtitle} · ${campusName || 'Site Niamey 2000 (Siège Principal)'}`,
+    textX,
+    17
+  );
+  doc.setTextColor(148, 163, 184);
+  doc.text(
+    `Généré le ${new Date().toLocaleDateString('fr-FR')} par ${agentName || 'Direction'}`,
+    textX,
+    22.5
+  );
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12);
+  doc.setTextColor(255, 255, 255);
+  doc.text(`EMPLOI DU TEMPS GÉNÉRAL · SEMAINE ${isoWeek}`, pageWidth - 14, 12, { align: 'right' });
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(224, 231, 255);
+  doc.text(`Du ${weekStartFr} au ${weekEndFr}`, pageWidth - 14, 18.5, { align: 'right' });
+  if (filterLabel) {
+    doc.setFontSize(7.5);
+    doc.setTextColor(165, 180, 252);
+    doc.text(filterLabel, pageWidth - 14, 24, { align: 'right' });
+  }
+
+  // Summary strip
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(226, 232, 240);
+  doc.roundedRect(14, 34, pageWidth - 28, 13, 2, 2, 'FD');
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.setTextColor(30, 41, 59);
+  const summaryParts = [
+    `Séances programmées : ${totalSessions}`,
+    `Volume horaire : ${formatSessionHours(totalHours)}`,
+    `Encadreurs mobilisés : ${activeTutorsCount}`,
+    `Élèves / Groupes : ${distinctTargetsCount}`,
+  ];
+  doc.text(summaryParts.join('    |    '), pageWidth / 2, 42, { align: 'center' });
+
+  // Chronological body grouped by day
+  const tableRows: Array<Array<string | { content: string; colSpan?: number; styles?: Record<string, unknown> }>> = [];
+
+  for (const day of days) {
+    if (day.slots.length === 0) continue;
+    tableRows.push([
+      {
+        content: `${day.dayOfWeek.toUpperCase()} ${day.dateFr} — ${day.slots.length} séance${day.slots.length > 1 ? 's' : ''} (${formatSessionHours(day.totalHours)})`,
+        colSpan: 7,
+        styles: {
+          fillColor: [238, 242, 255],
+          textColor: [49, 46, 129],
+          fontStyle: 'bold',
+          fontSize: 8.5,
+          cellPadding: 2.5,
+        },
+      },
+    ]);
+
+    for (const sl of day.slots) {
+      const targetStr = sl.studentLevel
+        ? `${sl.targetName} (${sl.studentLevel})`
+        : sl.targetName;
+      tableRows.push([
+        `${sl.startTime} - ${sl.endTime}`,
+        formatSessionHours(sl.durationHours),
+        sl.subject,
+        `${targetStr}${sl.isGroup ? ' [Groupe]' : ''}`,
+        sl.tutorName,
+        sl.location || 'Centre CAS-MANI',
+        `${sl.statusLabel}${sl.isSpecificDate ? ' · Ponctuel' : ''}`,
+      ]);
+    }
+  }
+
+  if (tableRows.length === 0) {
+    tableRows.push([
+      {
+        content: 'Aucune séance de cours planifiée pour cette semaine avec les filtres sélectionnés.',
+        colSpan: 7,
+        styles: { halign: 'center', textColor: [100, 116, 139], cellPadding: 8 },
+      },
+    ]);
+  }
+
+  autoTable(doc, {
+    startY: 51,
+    head: [['Horaire', 'Durée', 'Matière', 'Élève / Groupe', 'Encadreur', 'Lieu', 'Suivi / Type']],
+    body: tableRows as any,
+    theme: 'grid',
+    styles: {
+      font: 'helvetica',
+      fontSize: 8,
+      cellPadding: 2.3,
+      lineColor: [226, 232, 240],
+      lineWidth: 0.2,
+      textColor: [30, 41, 59],
+    },
+    headStyles: {
+      fillColor: [30, 41, 59],
+      textColor: [255, 255, 255],
+      fontStyle: 'bold',
+      fontSize: 8,
+    },
+    columnStyles: {
+      0: { cellWidth: 27, fontStyle: 'bold' },
+      1: { cellWidth: 18 },
+      2: { cellWidth: 38, fontStyle: 'bold' },
+      3: { cellWidth: 62 },
+      4: { cellWidth: 44 },
+      5: { cellWidth: 44 },
+      6: { cellWidth: 36 },
+    },
+    margin: { left: 14, right: 14, bottom: 16 },
+    didDrawPage: (data) => {
+      doc.setFontSize(7.5);
+      doc.setTextColor(148, 163, 184);
+      doc.text(
+        `${CAB_APPUIS_INFO.name} — Emploi du temps général hebdomadaire (Semaine ${isoWeek})`,
+        14,
+        pageHeight - 7
+      );
+      doc.text(`Page ${data.pageNumber}`, pageWidth - 14, pageHeight - 7, { align: 'right' });
+    },
+  });
+
+  const filename = generateUniqueDocumentFileName('emploi_du_temps_general', `semaine_${isoWeek}`);
+  doc.save(filename);
+};
+
+
 
 
 

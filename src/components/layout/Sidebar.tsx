@@ -20,6 +20,7 @@ import {
   ClipboardCheck,
   BookOpenCheck,
   Presentation,
+  CalendarRange,
 } from 'lucide-react';
 import { computeStudentPedagogicalSummary } from '../../utils/pedagogicalUtils';
 import { useApp } from '../../context/AppContext';
@@ -72,6 +73,7 @@ export const Sidebar: React.FC = () => {
     { key: 'concours', label: 'Concours Professionnels', icon: GraduationCap },
     { key: 'formations', label: 'Formations & Ateliers', icon: Presentation },
     { key: 'encadreurs', label: 'Gestion des Encadreurs', icon: UserCheck },
+    { key: 'emploi_du_temps', label: 'Emploi du Temps Général', icon: CalendarRange },
     { key: 'supervision', label: 'Supervision des Séances', icon: ClipboardCheck, count: pendingCatchUpsCount },
     { key: 'boutique', label: 'Boutique & Stocks', icon: Package },
     { key: 'settings', label: 'Paramètres & Sécurité', icon: Settings },
