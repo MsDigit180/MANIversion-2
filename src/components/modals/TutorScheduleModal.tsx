@@ -1108,7 +1108,7 @@ export const TutorScheduleModal: React.FC<TutorScheduleModalProps> = ({
                               <button
                                 type="button"
                                 onClick={() => handleEditSlot(slot)}
-                                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-indigo-50 text-slate-600 hover:text-indigo-600 cursor-pointer"
+                                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors cursor-pointer"
                                 title="Modifier"
                               >
                                 <Edit className="h-3.5 w-3.5" />
@@ -1116,7 +1116,7 @@ export const TutorScheduleModal: React.FC<TutorScheduleModalProps> = ({
                               <button
                                 type="button"
                                 onClick={() => handleDeleteSlot(slot.id)}
-                                className="p-1.5 rounded-lg border border-rose-200 dark:border-rose-900/50 hover:bg-rose-50 text-rose-600 cursor-pointer"
+                                className="p-1.5 rounded-lg border border-rose-200 dark:border-rose-900/50 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-rose-600 dark:text-rose-400 transition-colors cursor-pointer"
                                 title="Supprimer"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />

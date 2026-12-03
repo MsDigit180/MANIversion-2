@@ -1057,7 +1057,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                 onClose();
                 handleOpenAssignModal();
               }}
-              className="px-3 py-1.5 rounded-lg border border-indigo-200 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 font-semibold text-xs hover:bg-indigo-100 transition-colors flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-1.5 rounded-lg border border-indigo-200 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 font-semibold text-xs hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition-colors flex items-center gap-1.5 cursor-pointer"
             >
               <GraduationCap className="h-3.5 w-3.5" />
               <span>Affecter Encadreur</span>
@@ -1068,7 +1068,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                 setEditingStudent(student);
                 setIsNewStudentModalOpen(true);
               }}
-              className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold text-xs hover:bg-slate-100 transition-colors flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold text-xs hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors flex items-center gap-1.5 cursor-pointer"
             >
               <Edit className="h-3.5 w-3.5" />
               <span>Modifier Dossier</span>

@@ -2,6 +2,38 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+@theme {
+  --color-slate-750: #293548;
+  --color-slate-850: #172033;
+}
+
+:root {
+  --table-row-hover-bg: var(--color-slate-50);
+  --table-row-focus-bg: rgba(241, 245, 249, 0.85);
+  --table-row-active-bg: rgba(226, 232, 240, 0.7);
+  --table-row-selected-bg: rgba(238, 242, 255, 0.75);
+  --table-cell-hover-bg: var(--color-slate-100);
+  --table-header-bg: var(--color-slate-100);
+  --table-header-hover-bg: var(--color-slate-200);
+  --table-text-primary: var(--color-slate-900);
+  --table-text-secondary: var(--color-slate-600);
+  --table-focus-ring: rgba(99, 102, 241, 0.45);
+}
+
+.dark,
+[data-theme="dark"] {
+  --table-row-hover-bg: rgba(41, 53, 72, 0.68);
+  --table-row-focus-bg: rgba(51, 65, 85, 0.56);
+  --table-row-active-bg: rgba(51, 65, 85, 0.74);
+  --table-row-selected-bg: rgba(49, 46, 129, 0.36);
+  --table-cell-hover-bg: rgba(51, 65, 85, 0.65);
+  --table-header-bg: var(--color-slate-750);
+  --table-header-hover-bg: var(--color-slate-700);
+  --table-text-primary: var(--color-slate-100);
+  --table-text-secondary: var(--color-slate-300);
+  --table-focus-ring: rgba(129, 140, 248, 0.7);
+}
+
 @layer base {
   html {
     color-scheme: light dark;
@@ -24,6 +56,70 @@
     font-family: 'JetBrains Mono', monospace;
     font-variant-numeric: tabular-nums;
   }
+}
+
+/* ==========================================================================
+   TRANSVERSE DARK-MODE TABLE & CONTROL SAFEGUARDS (WCAG AA CONTRAST)
+   Scoped strictly to .dark / [data-theme="dark"] and excluding A4 print views.
+   ========================================================================== */
+:is(.dark, [data-theme="dark"]) :is(
+  table:not(.print-table) tbody tr,
+  table:not(.print-table) thead th,
+  table:not(.print-table) tfoot tr
+):where(:not(.printable-document *):not(.official-invoice-sheet *):not(.official-receipt-sheet *):not(.batch-invoice-page *)) {
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+/* Prevent any non-dark-scoped light hover background on table rows/cells/headers in dark mode */
+:is(.dark, [data-theme="dark"]) table:not(.print-table):not(.printable-document *):not(.official-invoice-sheet *):not(.official-receipt-sheet *):not(.batch-invoice-page *) :is(
+  tr[class*="hover:bg-white"]:not([class*="dark:hover:bg-"]):hover,
+  tr[class*="hover:bg-slate-50"]:not([class*="dark:hover:bg-"]):hover,
+  tr[class*="hover:bg-slate-100"]:not([class*="dark:hover:bg-"]):hover,
+  tr[class*="hover:bg-gray-50"]:not([class*="dark:hover:bg-"]):hover,
+  tr[class*="hover:bg-gray-100"]:not([class*="dark:hover:bg-"]):hover,
+  td[class*="hover:bg-white"]:not([class*="dark:hover:bg-"]):hover,
+  td[class*="hover:bg-slate-50"]:not([class*="dark:hover:bg-"]):hover,
+  td[class*="hover:bg-slate-100"]:not([class*="dark:hover:bg-"]):hover,
+  th[class*="hover:bg-white"]:not([class*="dark:hover:bg-"]):hover,
+  th[class*="hover:bg-slate-50"]:not([class*="dark:hover:bg-"]):hover,
+  th[class*="hover:bg-slate-100"]:not([class*="dark:hover:bg-"]):hover,
+  th[class*="hover:bg-slate-200"]:not([class*="dark:hover:bg-"]):hover
+) {
+  background-color: var(--table-row-hover-bg);
+  color: var(--table-text-primary);
+}
+
+/* Distinguishable dark-mode focus-within, active, and selected states on table rows */
+:is(.dark, [data-theme="dark"]) table:not(.print-table):not(.printable-document *):not(.official-invoice-sheet *):not(.official-receipt-sheet *):not(.batch-invoice-page *) tbody tr:focus-within {
+  background-color: var(--table-row-focus-bg);
+}
+
+:is(.dark, [data-theme="dark"]) table:not(.print-table):not(.printable-document *):not(.official-invoice-sheet *):not(.official-receipt-sheet *):not(.batch-invoice-page *) tbody tr:active {
+  background-color: var(--table-row-active-bg);
+}
+
+:is(.dark, [data-theme="dark"]) table:not(.print-table):not(.printable-document *):not(.official-invoice-sheet *):not(.official-receipt-sheet *):not(.batch-invoice-page *) tbody tr:is([aria-selected="true"], [data-selected="true"]) {
+  background-color: var(--table-row-selected-bg);
+}
+
+/* Keep focus rings crisp & legible for keyboard navigation inside dark tables */
+:is(.dark, [data-theme="dark"]) table:not(.print-table):not(.printable-document *):not(.official-invoice-sheet *):not(.official-receipt-sheet *):not(.batch-invoice-page *) :is(a, button, input, select, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--table-focus-ring);
+  outline-offset: 1px;
+}
+
+/* Ensure table controls (buttons/badges) with light hover utilities never flash light in dark mode */
+:is(.dark, [data-theme="dark"]) table:not(.print-table):not(.printable-document *):not(.official-invoice-sheet *):not(.official-receipt-sheet *):not(.batch-invoice-page *) :is(
+  button[class*="hover:bg-white"]:not([class*="dark:hover:bg-"]):hover,
+  button[class*="hover:bg-slate-50"]:not([class*="dark:hover:bg-"]):hover,
+  button[class*="hover:bg-slate-100"]:not([class*="dark:hover:bg-"]):hover,
+  button[class*="hover:bg-slate-200"]:not([class*="dark:hover:bg-"]):hover,
+  a[class*="hover:bg-white"]:not([class*="dark:hover:bg-"]):hover,
+  a[class*="hover:bg-slate-50"]:not([class*="dark:hover:bg-"]):hover,
+  a[class*="hover:bg-slate-100"]:not([class*="dark:hover:bg-"]):hover
+) {
+  background-color: var(--table-cell-hover-bg);
+  color: var(--table-text-primary);
 }
 
 /* Custom subtle scrollbars */

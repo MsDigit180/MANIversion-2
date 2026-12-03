@@ -405,7 +405,7 @@ export const EncadreursTab: React.FC = () => {
               setSelectedTutorForAssignment(null);
               setIsAssignModalOpen(true);
             }}
-            className="flex items-center gap-1.5 rounded-xl border border-indigo-200 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 px-3.5 py-2 text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 rounded-xl border border-indigo-200 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 px-3.5 py-2 text-xs font-semibold shadow-xs transition-colors cursor-pointer"
           >
             <BookOpen className="h-4 w-4" />
             <span>Affecter Matière / Élève</span>
@@ -704,7 +704,7 @@ export const EncadreursTab: React.FC = () => {
                             </button>
                             <button
                               onClick={() => handleOpenAssignModalForTutor(tutor)}
-                              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 transition-colors text-[11px] font-semibold cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition-colors text-[11px] font-semibold cursor-pointer"
                               title="Affecter un élève à cet encadreur"
                             >
                               <BookOpen className="h-3 w-3" />
@@ -723,7 +723,7 @@ export const EncadreursTab: React.FC = () => {
                                 setSelectedTutorForSalary(tutor);
                                 setIsPaySalaryModalOpen(true);
                               }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 transition-colors text-[11px] font-semibold cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors text-[11px] font-semibold cursor-pointer"
                               title="Verser un salaire à cet encadreur"
                             >
                               <Wallet className="h-3 w-3" />
@@ -734,7 +734,7 @@ export const EncadreursTab: React.FC = () => {
                                 setEditingTutor(tutor);
                                 setIsModalOpen(true);
                               }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-750 text-slate-700 dark:text-slate-200 hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-300 transition-colors text-[11px] font-semibold cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-750 text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 hover:text-indigo-600 dark:hover:text-indigo-300 hover:border-indigo-300 dark:hover:border-indigo-700 transition-colors text-[11px] font-semibold cursor-pointer"
                               title="Modifier l'encadreur et ses affectations"
                             >
                               <Edit className="h-3 w-3" />
@@ -745,7 +745,7 @@ export const EncadreursTab: React.FC = () => {
                                 setTutorToDelete(tutor);
                                 setIsDeleteModalOpen(true);
                               }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 hover:bg-rose-100 transition-colors text-[11px] font-semibold cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-950/60 transition-colors text-[11px] font-semibold cursor-pointer"
                               title="Supprimer l'encadreur"
                             >
                               <Trash2 className="h-3 w-3" />
@@ -834,7 +834,7 @@ export const EncadreursTab: React.FC = () => {
                                 deleteSalaryPayment(sal.id);
                               }
                             }}
-                            className="flex h-7 w-7 items-center justify-center rounded-lg border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 hover:bg-rose-100 transition-colors cursor-pointer ml-auto"
+                            className="flex h-7 w-7 items-center justify-center rounded-lg border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-950/70 transition-colors cursor-pointer ml-auto"
                             title="Supprimer ce versement de salaire"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
@@ -1291,14 +1291,14 @@ export const EncadreursTab: React.FC = () => {
                                     setSelectedTimetableTutorId(t.id);
                                     setScheduleModalTutor(t);
                                   }}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 text-[11px] font-semibold cursor-pointer"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-[11px] font-semibold cursor-pointer transition-colors"
                                 >
                                   <CalendarDays className="h-3 w-3" />
                                   <span>Éditer</span>
                                 </button>
                                 <button
                                   onClick={() => handleDownloadTutorPDF(t)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 text-[11px] font-semibold cursor-pointer"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-[11px] font-semibold cursor-pointer transition-colors"
                                   title="Télécharger l'emploi du temps en PDF"
                                 >
                                   <Download className="h-3 w-3" />
@@ -1306,7 +1306,7 @@ export const EncadreursTab: React.FC = () => {
                                 </button>
                                 <button
                                   onClick={() => handleDownloadTutorCSV(t)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-sky-200 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 hover:bg-sky-100 text-[11px] font-semibold cursor-pointer"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-sky-200 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-900/60 text-[11px] font-semibold cursor-pointer transition-colors"
                                   title="Télécharger l'emploi du temps en CSV"
                                 >
                                   <FileSpreadsheet className="h-3 w-3" />

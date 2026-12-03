@@ -464,7 +464,7 @@ export const MonthlyInvoicesView: React.FC = () => {
                         {/* Copy SMS */}
                         <button
                           onClick={() => handleCopySMS(inv)}
-                          className="flex h-7 items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-750 px-1.5 text-[11px] text-slate-600 dark:text-slate-300 hover:bg-slate-100 transition-colors cursor-pointer"
+                          className="flex h-7 items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-750 px-1.5 text-[11px] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 dark:hover:text-white transition-colors cursor-pointer"
                           title="Copier le texte SMS"
                         >
                           {copiedInvoiceId === inv.id ? (

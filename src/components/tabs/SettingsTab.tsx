@@ -702,8 +702,8 @@ export const SettingsTab: React.FC = () => {
                               disabled={isSelected}
                               className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full border transition-all ${
                                 agent.active
-                                  ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30 hover:bg-emerald-100 cursor-pointer'
-                                  : 'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-500/30 hover:bg-rose-100 cursor-pointer'
+                                  ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 cursor-pointer'
+                                  : 'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-500/30 hover:bg-rose-100 dark:hover:bg-rose-500/25 cursor-pointer'
                               } ${isSelected ? 'opacity-70 cursor-not-allowed' : ''}`}
                               title={isSelected ? 'Vous ne pouvez pas désactiver votre propre session' : 'Cliquer pour basculer le statut'}
                             >

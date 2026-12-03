@@ -226,7 +226,7 @@ export const FormationDetailModal: React.FC<FormationDetailModalProps> = ({
                 });
                 showToast('Fiche officielle PDF de la formation téléchargée.', 'success');
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-300 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/40 px-3 py-1.5 text-xs font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-300 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/40 px-3 py-1.5 text-xs font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition-colors cursor-pointer"
             >
               <Download className="h-3.5 w-3.5" />
               <span>Fiche PDF</span>
@@ -343,7 +343,7 @@ export const FormationDetailModal: React.FC<FormationDetailModalProps> = ({
                     exportFormationParticipantsCSV(liveFormation, stats.enrollments);
                     showToast('Liste CSV des participants téléchargée.', 'success');
                   }}
-                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors cursor-pointer"
                 >
                   <FileSpreadsheet className="h-3 w-3" />
                   <span>CSV</span>
@@ -743,7 +743,7 @@ export const FormationDetailModal: React.FC<FormationDetailModalProps> = ({
                                       );
                                     }}
                                     title="Télécharger l'Attestation de Formation PDF"
-                                    className="inline-flex items-center gap-1 rounded-lg border border-indigo-300 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/40 px-2 py-1 text-[10.5px] font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 cursor-pointer"
+                                    className="inline-flex items-center gap-1 rounded-lg border border-indigo-300 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/40 px-2 py-1 text-[10.5px] font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition-colors cursor-pointer"
                                   >
                                     <Award className="h-3 w-3" />
                                     <span>Attestation</span>

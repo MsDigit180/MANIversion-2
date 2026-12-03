@@ -916,7 +916,7 @@ export const DepensesCaisseTab: React.FC = () => {
                                 deleteSalaryPayment(sal.id);
                               }
                             }}
-                            className="flex h-7 w-7 items-center justify-center rounded-lg border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 hover:bg-rose-100 transition-colors cursor-pointer ml-auto"
+                            className="flex h-7 w-7 items-center justify-center rounded-lg border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-950/70 transition-colors cursor-pointer ml-auto"
                             title="Supprimer ce versement de salaire"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
