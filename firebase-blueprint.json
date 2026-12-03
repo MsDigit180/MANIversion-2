@@ -311,6 +311,119 @@
         "agentAvatar": { "type": "string", "maxLength": 1000000 }
       },
       "required": ["id", "dateISO", "dateFr", "dayOfWeek", "sessionSlotId", "tutorId", "tutorName", "studentId", "studentName", "subject", "startTime", "endTime", "durationHours", "supervisionStatus", "supervisedAt", "updatedAt", "agentId", "agentName", "agentRole"]
+    },
+    "PedagogicalFollowUp": {
+      "title": "PedagogicalFollowUp",
+      "description": "Individual student pedagogical follow-up record tracking evaluations, subject mastery, participation, homework, parent feedback, and action plans",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 150 },
+        "studentMatricule": { "type": "string", "maxLength": 100 },
+        "studentLevel": { "type": "string", "maxLength": 100 },
+        "studentStream": { "type": "string", "maxLength": 100 },
+        "tutorId": { "type": "string", "maxLength": 128 },
+        "tutorName": { "type": "string", "maxLength": 150 },
+        "subject": { "type": "string", "maxLength": 150 },
+        "periodLabel": { "type": "string", "maxLength": 100 },
+        "dateISO": { "type": "string", "maxLength": 20 },
+        "dateFr": { "type": "string", "maxLength": 20 },
+        "followUpType": { "type": "string", "enum": ["Évaluation", "Bilan Pédagogique", "Suivi Comportement", "Alerte Difficulté", "Entretien Parent"] },
+        "score": { "type": "number" },
+        "maxScore": { "type": "number" },
+        "masteryLevel": { "type": "string", "enum": ["Acquis", "En cours d'acquisition", "À consolider", "Fragile"] },
+        "participationLevel": { "type": "string", "enum": ["Excellente", "Active", "Moyenne", "Passive"] },
+        "homeworkCompletion": { "type": "string", "enum": ["Régulier", "Partiel", "Non fait"] },
+        "parentNotified": { "type": "boolean" },
+        "parentFeedbackDate": { "type": "string", "maxLength": 30 },
+        "observations": { "type": "string", "maxLength": 1000 },
+        "strengths": { "type": "string", "maxLength": 500 },
+        "areasToImprove": { "type": "string", "maxLength": 500 },
+        "actionPlan": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "syncStatus": { "type": "string", "maxLength": 50 },
+        "agentId": { "type": "string", "maxLength": 128 },
+        "agentName": { "type": "string", "maxLength": 150 },
+        "agentRole": { "type": "string", "maxLength": 100 },
+        "agentAvatar": { "type": "string", "maxLength": 1000000 }
+      },
+      "required": ["id", "studentId", "studentName", "studentLevel", "subject", "periodLabel", "dateISO", "dateFr", "followUpType", "masteryLevel", "parentNotified", "observations", "createdAt", "updatedAt", "agentId", "agentName", "agentRole"]
+    },
+    "Formation": {
+      "title": "Formation",
+      "description": "Unique training course, workshop, or intensive seminar with dedicated pricing, schedule, capacity, trainer, and syllabus",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "code": { "type": "string", "maxLength": 60 },
+        "title": { "type": "string", "maxLength": 200 },
+        "category": { "type": "string", "maxLength": 120 },
+        "targetAudience": { "type": "string", "maxLength": 150 },
+        "level": { "type": "string", "maxLength": 100 },
+        "format": { "type": "string", "enum": ["Présentiel", "En ligne", "Hybride"] },
+        "location": { "type": "string", "maxLength": 200 },
+        "startDate": { "type": "string", "maxLength": 20 },
+        "endDate": { "type": "string", "maxLength": 20 },
+        "scheduleText": { "type": "string", "maxLength": 150 },
+        "durationHours": { "type": "number" },
+        "fee": { "type": "number" },
+        "registrationFee": { "type": "number" },
+        "maxCapacity": { "type": "number" },
+        "instructorId": { "type": "string", "maxLength": 128 },
+        "instructorName": { "type": "string", "maxLength": 150 },
+        "instructorTitle": { "type": "string", "maxLength": 150 },
+        "certificateDelivered": { "type": "boolean" },
+        "description": { "type": "string", "maxLength": 1000 },
+        "objectives": { "type": "string", "maxLength": 1000 },
+        "syllabus": { "type": "string", "maxLength": 1500 },
+        "prerequisites": { "type": "string", "maxLength": 500 },
+        "materialsIncluded": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["Planifiée", "Inscriptions ouvertes", "En cours", "Terminée", "Annulée"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "syncStatus": { "type": "string", "maxLength": 50 },
+        "agentId": { "type": "string", "maxLength": 128 },
+        "agentName": { "type": "string", "maxLength": 150 },
+        "agentRole": { "type": "string", "maxLength": 100 },
+        "agentAvatar": { "type": "string", "maxLength": 1000000 }
+      },
+      "required": ["id", "code", "title", "category", "targetAudience", "level", "format", "startDate", "endDate", "durationHours", "fee", "maxCapacity", "instructorName", "certificateDelivered", "status", "createdAt", "updatedAt", "agentId", "agentName", "agentRole"]
+    },
+    "FormationEnrollment": {
+      "title": "FormationEnrollment",
+      "description": "Participant registration and payment record linked to a specific unique formation",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "enrollmentNumber": { "type": "string", "maxLength": 100 },
+        "formationId": { "type": "string", "maxLength": 128 },
+        "formationCode": { "type": "string", "maxLength": 60 },
+        "formationTitle": { "type": "string", "maxLength": 200 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "participantName": { "type": "string", "maxLength": 150 },
+        "participantPhone": { "type": "string", "maxLength": 50 },
+        "participantEmail": { "type": "string", "maxLength": 150 },
+        "participantProfile": { "type": "string", "maxLength": 150 },
+        "agreedFee": { "type": "number" },
+        "discountAmount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["Payé", "Partiel", "En attente"] },
+        "status": { "type": "string", "enum": ["Inscrit", "Confirmé", "Certifié", "Abandon"] },
+        "certificateNumber": { "type": "string", "maxLength": 100 },
+        "enrolledAt": { "type": "string", "maxLength": 20 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "syncStatus": { "type": "string", "maxLength": 50 },
+        "agentId": { "type": "string", "maxLength": 128 },
+        "agentName": { "type": "string", "maxLength": 150 },
+        "agentRole": { "type": "string", "maxLength": 100 },
+        "agentAvatar": { "type": "string", "maxLength": 1000000 }
+      },
+      "required": ["id", "enrollmentNumber", "formationId", "formationCode", "formationTitle", "participantName", "participantPhone", "agreedFee", "paidAmount", "paymentStatus", "status", "enrolledAt", "createdAt", "updatedAt", "agentId", "agentName", "agentRole"]
     }
   },
   "firestore": {
@@ -365,6 +478,18 @@
     "/sessionSupervisions/{supervisionId}": {
       "schema": "SessionSupervision",
       "description": "Supervision records for scheduled timetable sessions (Fait / À rattraper)"
+    },
+    "/pedagogicalFollowUps/{followUpId}": {
+      "schema": "PedagogicalFollowUp",
+      "description": "Individual student pedagogical follow-up evaluations, observations, and action plans"
+    },
+    "/formations/{formationId}": {
+      "schema": "Formation",
+      "description": "Unique training courses with dedicated tariffs, schedules, trainers, and specifications"
+    },
+    "/formationEnrollments/{enrollmentId}": {
+      "schema": "FormationEnrollment",
+      "description": "Participant registrations, payment tracking, and certificates for each formation"
     }
   }
 }

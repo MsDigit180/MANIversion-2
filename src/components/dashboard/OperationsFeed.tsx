@@ -14,6 +14,7 @@ import {
   Download,
   HandCoins,
   RotateCcw,
+  Presentation,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { OperationItem } from '../../types';
@@ -93,6 +94,8 @@ export const OperationsFeed: React.FC = () => {
         return <HandCoins className="h-4 w-4 text-amber-500 dark:text-amber-400" />;
       case 'remboursement':
         return <RotateCcw className="h-4 w-4 text-emerald-500 dark:text-emerald-400" />;
+      case 'formation':
+        return <Presentation className="h-4 w-4 text-cyan-600 dark:text-cyan-400" />;
     }
   };
 
@@ -121,6 +124,8 @@ export const OperationsFeed: React.FC = () => {
         return 'Prêt Caisse';
       case 'remboursement':
         return 'Remise Prêt';
+      case 'formation':
+        return 'Formation';
     }
   };
 
@@ -262,6 +267,16 @@ export const OperationsFeed: React.FC = () => {
               Concours
             </button>
             <button
+              onClick={() => setFilterType('formation')}
+              className={`rounded-lg px-2.5 py-1 font-medium transition-colors cursor-pointer ${
+                filterType === 'formation'
+                  ? 'bg-cyan-600 text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              Formations
+            </button>
+            <button
               onClick={() => setFilterType('vente')}
               className={`rounded-lg px-2.5 py-1 font-medium transition-colors cursor-pointer ${
                 filterType === 'vente'
@@ -333,6 +348,8 @@ export const OperationsFeed: React.FC = () => {
                       ? 'bg-amber-50 dark:bg-amber-500/10'
                       : op.type === 'depense' || op.type === 'salaire'
                       ? 'bg-rose-50 dark:bg-rose-500/10'
+                      : op.type === 'formation'
+                      ? 'bg-cyan-50 dark:bg-cyan-500/10'
                       : 'bg-purple-50 dark:bg-purple-500/10'
                   }`}
                 >

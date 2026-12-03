@@ -18,7 +18,10 @@ import {
   UserCheck,
   Wallet,
   ClipboardCheck,
+  BookOpenCheck,
+  Presentation,
 } from 'lucide-react';
+import { computeStudentPedagogicalSummary } from '../../utils/pedagogicalUtils';
 import { useApp } from '../../context/AppContext';
 import { TabKey } from '../../types';
 import { CAB_APPUIS_LOGO } from '../../assets/logo';
@@ -39,19 +42,35 @@ export const Sidebar: React.FC = () => {
     triggerSync,
     payments,
     sessionSupervisions,
+    students,
+    tutors,
+    pedagogicalFollowUps,
   } = useApp();
 
   const pendingCatchUpsCount = (sessionSupervisions || []).filter(
     (s) => s && s.supervisionStatus === 'À rattraper' && s.catchUpStatus !== 'Rattrapé'
   ).length;
 
+  const pedagogicalAlertsCount = (students || []).filter(
+    (stu) =>
+      stu.tutoringStatus === 'Actif' &&
+      computeStudentPedagogicalSummary(
+        stu,
+        pedagogicalFollowUps || [],
+        sessionSupervisions || [],
+        tutors || []
+      ).isPedagogicalAlert
+  ).length;
+
   // Navigation items mapping
   const navItems: { key: TabKey; label: string; icon: React.FC<{ className?: string }>; count?: number }[] = [
     { key: 'dashboard', label: 'Vue d\'Ensemble', icon: LayoutDashboard },
     { key: 'inscriptions', label: 'Inscriptions & Scolarité', icon: Users },
+    { key: 'suivi', label: 'Suivi Pédagogique', icon: BookOpenCheck, count: pedagogicalAlertsCount },
     { key: 'paiements', label: 'Paiements & Caisse', icon: CreditCard },
     { key: 'depenses', label: 'Dépenses & Caisse', icon: Wallet },
     { key: 'concours', label: 'Concours Professionnels', icon: GraduationCap },
+    { key: 'formations', label: 'Formations & Ateliers', icon: Presentation },
     { key: 'encadreurs', label: 'Gestion des Encadreurs', icon: UserCheck },
     { key: 'supervision', label: 'Supervision des Séances', icon: ClipboardCheck, count: pendingCatchUpsCount },
     { key: 'boutique', label: 'Boutique & Stocks', icon: Package },

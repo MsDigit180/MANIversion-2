@@ -175,6 +175,9 @@ export const COLLECTIONS = {
   ADMIN_MEMOS: 'adminMemos',
   CASH_LOANS: 'cashLoans',
   SESSION_SUPERVISIONS: 'sessionSupervisions',
+  PEDAGOGICAL_FOLLOWUPS: 'pedagogicalFollowUps',
+  FORMATIONS: 'formations',
+  FORMATION_ENROLLMENTS: 'formationEnrollments',
 } as const;
 
 export { doc, setDoc, getDocs, onSnapshot, deleteDoc, collection };

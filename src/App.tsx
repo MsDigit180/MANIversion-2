@@ -14,14 +14,18 @@ import { PriorityAlerts } from './components/dashboard/PriorityAlerts';
 import { AdminMemoBoard } from './components/dashboard/AdminMemoBoard';
 import { DailyDashboardPrintPortal } from './components/dashboard/DailyDashboardPrintPortal';
 import { InscriptionsTab } from './components/tabs/InscriptionsTab';
+import { SuiviPedagogiqueTab } from './components/tabs/SuiviPedagogiqueTab';
 import { PaiementsTab } from './components/tabs/PaiementsTab';
 import { DepensesCaisseTab } from './components/tabs/DepensesCaisseTab';
 import { ConcoursTab } from './components/tabs/ConcoursTab';
+import { FormationsTab } from './components/tabs/FormationsTab';
 import { EncadreursTab } from './components/tabs/EncadreursTab';
 import { SessionSupervisionView } from './components/encadreurs/SessionSupervisionView';
 import { BoutiqueTab } from './components/tabs/BoutiqueTab';
 import { SettingsTab } from './components/tabs/SettingsTab';
 import { NewEnrollmentModal } from './components/modals/NewEnrollmentModal';
+import { PedagogicalFollowUpModal } from './components/modals/PedagogicalFollowUpModal';
+import { FormationModal } from './components/modals/FormationModal';
 import { NewPaymentModal } from './components/modals/NewPaymentModal';
 import { NewExpenseModal } from './components/modals/NewExpenseModal';
 import { CashLoanModal } from './components/modals/CashLoanModal';
@@ -254,9 +258,11 @@ const DashboardContent: React.FC = () => {
                   <span className="text-indigo-600 dark:text-indigo-400 font-medium">
                     {currentTab === 'dashboard' && 'Centre de Contrôle Administratif'}
                     {currentTab === 'inscriptions' && 'Inscriptions & Registre Scolaire'}
+                    {currentTab === 'suivi' && 'Suivi Pédagogique Individuel'}
                     {currentTab === 'paiements' && 'Journal de Caisse & Règlements'}
                     {currentTab === 'depenses' && 'Dépenses, Salaires & État de Caisse'}
                     {currentTab === 'concours' && 'Pôle Concours Fonction Publique'}
+                    {currentTab === 'formations' && 'Organisation de Formations Uniques'}
                     {currentTab === 'encadreurs' && 'Gestion Pédagogique des Encadreurs'}
                     {currentTab === 'supervision' && 'Supervision & Contrôle des Séances'}
                     {currentTab === 'boutique' && 'Fournitures & Magasin Central'}
@@ -265,10 +271,12 @@ const DashboardContent: React.FC = () => {
                 </div>
                 <h1 className="text-xl md:text-2xl font-bold tracking-tight text-slate-900 dark:text-white mt-1">
                   {currentTab === 'dashboard' && 'Tableau de Bord Back-Office'}
-                  {currentTab === 'inscriptions' && 'Gestion des Élèves & Suivi Pédagogique'}
+                  {currentTab === 'inscriptions' && 'Gestion des Élèves & Registre Scolaire'}
+                  {currentTab === 'suivi' && 'Suivi Pédagogique & Progression des Élèves'}
                   {currentTab === 'paiements' && 'Gestion de la Caisse, Reçus & Relances'}
                   {currentTab === 'depenses' && 'Dépenses & Solde Net en Caisse'}
                   {currentTab === 'concours' && 'Inscriptions & Dossiers Concours Directs'}
+                  {currentTab === 'formations' && 'Catalogue & Organisation des Formations Uniques'}
                   {currentTab === 'encadreurs' && 'Annuaire des Encadreurs & Suivi des Séances'}
                   {currentTab === 'supervision' && 'Supervision des Séances de Cours (Fait / À rattraper)'}
                   {currentTab === 'boutique' && 'Vente & Inventaire des Fournitures'}
@@ -476,9 +484,11 @@ const DashboardContent: React.FC = () => {
 
             {/* DIRECT FULL TABS */}
             {currentTab === 'inscriptions' && <InscriptionsTab />}
+            {currentTab === 'suivi' && <SuiviPedagogiqueTab />}
             {currentTab === 'paiements' && <PaiementsTab />}
             {currentTab === 'depenses' && <DepensesCaisseTab />}
             {currentTab === 'concours' && <ConcoursTab />}
+            {currentTab === 'formations' && <FormationsTab />}
             {currentTab === 'encadreurs' && <EncadreursTab />}
             {currentTab === 'supervision' && (
               <SessionSupervisionView onOpenTimetables={() => setCurrentTab('encadreurs')} />
@@ -491,6 +501,8 @@ const DashboardContent: React.FC = () => {
 
       {/* Global Interactive Modals & Drawers */}
       <NewEnrollmentModal />
+      <PedagogicalFollowUpModal />
+      <FormationModal />
       <NewPaymentModal />
       <NewExpenseModal />
       <CashLoanModal />

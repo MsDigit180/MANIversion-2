@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   User,
@@ -25,7 +25,9 @@ import {
   Sparkles,
   UserPlus,
   Trash2,
+  BookOpenCheck,
 } from 'lucide-react';
+import { StudentPedagogicalSection } from '../pedagogie/StudentPedagogicalSection';
 import { Student, PaymentReceipt } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { formatSessionHours, calculateWeeklyHours } from '../../utils/dateUtils';
@@ -57,12 +59,14 @@ interface StudentDetailModalProps {
   isOpen: boolean;
   onClose: () => void;
   student: Student | null;
+  initialSubTab?: 'tutors' | 'pedagogy' | 'payments' | 'supplies' | 'exams';
 }
 
 export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
   isOpen,
   onClose,
   student,
+  initialSubTab = 'tutors',
 }) => {
   const {
     getStudentPayments,
@@ -82,14 +86,23 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
     setIsGroupDetailModalOpen,
     setFamilyPaymentTargetParent,
     deletePayment,
+    getStudentPedagogicalFollowUps,
   } = useApp();
 
-  const [activeSubTab, setActiveSubTab] = useState<'tutors' | 'payments' | 'supplies' | 'exams'>('tutors');
+  const [activeSubTab, setActiveSubTab] = useState<'tutors' | 'pedagogy' | 'payments' | 'supplies' | 'exams'>(initialSubTab);
   const [isSelectGroupModalOpen, setIsSelectGroupModalOpen] = useState(false);
   const [paymentToDelete, setPaymentToDelete] = useState<PaymentReceipt | null>(null);
   const [isDeletingPayment, setIsDeletingPayment] = useState(false);
 
+  useEffect(() => {
+    if (isOpen) {
+      setActiveSubTab(initialSubTab);
+    }
+  }, [isOpen, initialSubTab, student?.id]);
+
   if (!isOpen || !student) return null;
+
+  const studentFollowUps = getStudentPedagogicalFollowUps(student.id);
 
   const studentGroup = getStudentGroup(student, students, tutors);
   const groupMates = getStudentsInSameGroup(student, students);
@@ -700,10 +713,21 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                 Historique Chaîné & Suivi Relationnel
               </h3>
 
-              <div className="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5 text-xs">
+              <div className="inline-flex flex-wrap rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5 text-xs">
+                <button
+                  onClick={() => setActiveSubTab('pedagogy')}
+                  className={`px-3 py-1 rounded-md font-medium transition-colors flex items-center gap-1 cursor-pointer ${
+                    activeSubTab === 'pedagogy'
+                      ? 'bg-indigo-600 text-white shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  <BookOpenCheck className="h-3.5 w-3.5" />
+                  <span>Suivi Pédagogique ({studentFollowUps.length})</span>
+                </button>
                 <button
                   onClick={() => setActiveSubTab('tutors')}
-                  className={`px-3 py-1 rounded-md font-medium transition-colors ${
+                  className={`px-3 py-1 rounded-md font-medium transition-colors cursor-pointer ${
                     activeSubTab === 'tutors'
                       ? 'bg-indigo-600 text-white shadow-sm'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -713,7 +737,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                 </button>
                 <button
                   onClick={() => setActiveSubTab('payments')}
-                  className={`px-3 py-1 rounded-md font-medium transition-colors ${
+                  className={`px-3 py-1 rounded-md font-medium transition-colors cursor-pointer ${
                     activeSubTab === 'payments'
                       ? 'bg-emerald-600 text-white shadow-sm'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -723,7 +747,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                 </button>
                 <button
                   onClick={() => setActiveSubTab('supplies')}
-                  className={`px-3 py-1 rounded-md font-medium transition-colors ${
+                  className={`px-3 py-1 rounded-md font-medium transition-colors cursor-pointer ${
                     activeSubTab === 'supplies'
                       ? 'bg-amber-600 text-white shadow-sm'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -733,7 +757,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                 </button>
                 <button
                   onClick={() => setActiveSubTab('exams')}
-                  className={`px-3 py-1 rounded-md font-medium transition-colors ${
+                  className={`px-3 py-1 rounded-md font-medium transition-colors cursor-pointer ${
                     activeSubTab === 'exams'
                       ? 'bg-purple-600 text-white shadow-sm'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -745,6 +769,11 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
             </div>
 
             <div className="mt-3">
+              {/* Suivi Pédagogique SubTab */}
+              {activeSubTab === 'pedagogy' && (
+                <StudentPedagogicalSection student={student} />
+              )}
+
               {/* Tutors Planning SubTab */}
               {activeSubTab === 'tutors' && (
                 <div className="space-y-3">

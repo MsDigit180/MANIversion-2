@@ -41,6 +41,7 @@ import {
   BarChart,
 } from 'recharts';
 import { useApp } from '../../context/AppContext';
+import { FormationsSummaryWidget } from './FormationsSummaryWidget';
 import { parseFlexibleDate, formatYYYYMMToFrench } from '../../utils/dateUtils';
 import {
   isInscriptionCategory,
@@ -1477,6 +1478,9 @@ export const KPIHighlights: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Synthèse Formations Actives & Taux de Remplissage des Sessions à Venir */}
+      <FormationsSummaryWidget />
 
       {/* Graphique Recharts : Évolution des inscriptions avec sélecteur de période */}
       <section

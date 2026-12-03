@@ -8,6 +8,7 @@ import {
   Package,
   ArrowRight,
   Receipt,
+  Presentation,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 
@@ -19,6 +20,7 @@ export const GlobalSearchPalette: React.FC = () => {
     payments,
     expenses,
     exams,
+    formations,
     inventory,
     setCurrentTab,
     setSelectedReceipt,
@@ -46,6 +48,7 @@ export const GlobalSearchPalette: React.FC = () => {
   const safePayments = payments || [];
   const safeExpenses = expenses || [];
   const safeExams = exams || [];
+  const safeFormations = formations || [];
   const safeInventory = inventory || [];
   const queryLower = query.trim().toLowerCase();
 
@@ -84,6 +87,16 @@ export const GlobalSearchPalette: React.FC = () => {
       )
     : [];
 
+  const filteredFormations = queryLower
+    ? safeFormations.filter(
+        (f) =>
+          (f.title || '').toLowerCase().includes(queryLower) ||
+          (f.code || '').toLowerCase().includes(queryLower) ||
+          (f.category || '').toLowerCase().includes(queryLower) ||
+          (f.instructorName || '').toLowerCase().includes(queryLower)
+      )
+    : [];
+
   const filteredInventory = queryLower
     ? safeInventory.filter(
         (i) =>
@@ -97,6 +110,7 @@ export const GlobalSearchPalette: React.FC = () => {
     filteredPayments.length > 0 ||
     filteredExpenses.length > 0 ||
     filteredExams.length > 0 ||
+    filteredFormations.length > 0 ||
     filteredInventory.length > 0;
 
   return (
@@ -221,6 +235,38 @@ export const GlobalSearchPalette: React.FC = () => {
                           </div>
                           <div className="text-[11px] text-slate-400">
                             {e.examType} ({e.examBatch}) · Statut : {e.status}
+                          </div>
+                        </div>
+                        <ArrowRight className="h-3.5 w-3.5 text-slate-500" />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Formations Results */}
+              {filteredFormations.length > 0 && (
+                <div>
+                  <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                    <Presentation className="h-3.5 w-3.5 text-cyan-400" />
+                    <span>Formations &amp; Ateliers ({filteredFormations.length})</span>
+                  </div>
+                  <div className="space-y-1">
+                    {filteredFormations.map((f) => (
+                      <div
+                        key={f.id}
+                        onClick={() => {
+                          setCurrentTab('formations');
+                          setIsSearchOpen(false);
+                        }}
+                        className="flex items-center justify-between p-2.5 rounded-lg hover:bg-slate-800/80 cursor-pointer transition-colors"
+                      >
+                        <div>
+                          <div className="text-xs font-semibold text-white">
+                            {f.code} — {f.title}
+                          </div>
+                          <div className="text-[11px] text-slate-400">
+                            {f.category} · {(f.fee ?? 0).toLocaleString()} FCFA · {f.format} · {f.status}
                           </div>
                         </div>
                         <ArrowRight className="h-3.5 w-3.5 text-slate-500" />

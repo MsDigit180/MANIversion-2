@@ -28,6 +28,16 @@ import {
   TutoringSession,
   SessionSupervision,
   SessionSupervisionStatus,
+  PedagogicalFollowUp,
+  PedagogicalFollowUpType,
+  MasteryLevel,
+  ParticipationLevel,
+  HomeworkCompletion,
+  Formation,
+  FormationFormat,
+  FormationStatus,
+  FormationEnrollment,
+  FormationEnrollmentStatus,
 } from '../types';
 import { calculateMonthlyHours, formatISODateToFrench } from '../utils/dateUtils';
 import {
@@ -327,6 +337,107 @@ interface AppContextType {
   markCatchUpAlertAsRead: (supervisionId: string) => void;
   markAllCatchUpAlertsAsRead: () => void;
 
+  // Suivi Pédagogique Individuel des Élèves
+  pedagogicalFollowUps: PedagogicalFollowUp[];
+  getStudentPedagogicalFollowUps: (studentId: string) => PedagogicalFollowUp[];
+  addPedagogicalFollowUp: (data: {
+    studentId: string;
+    subject: string;
+    tutorId?: string;
+    tutorName?: string;
+    periodLabel: string;
+    dateISO: string;
+    followUpType: PedagogicalFollowUpType;
+    score?: number;
+    maxScore?: number;
+    masteryLevel: MasteryLevel;
+    participationLevel?: ParticipationLevel;
+    homeworkCompletion?: HomeworkCompletion;
+    parentNotified: boolean;
+    parentFeedbackDate?: string;
+    observations: string;
+    strengths?: string;
+    areasToImprove?: string;
+    actionPlan?: string;
+  }) => Promise<PedagogicalFollowUp>;
+  updatePedagogicalFollowUp: (
+    id: string,
+    data: Partial<Omit<PedagogicalFollowUp, 'id' | 'createdAt' | 'syncStatus'>>
+  ) => Promise<void>;
+  deletePedagogicalFollowUp: (id: string) => Promise<void>;
+  togglePedagogicalParentNotified: (id: string) => Promise<void>;
+  isFollowUpModalOpen: boolean;
+  setIsFollowUpModalOpen: (open: boolean) => void;
+  editingFollowUp: PedagogicalFollowUp | null;
+  setEditingFollowUp: (fu: PedagogicalFollowUp | null) => void;
+  followUpTargetStudent: Student | null;
+  setFollowUpTargetStudent: (student: Student | null) => void;
+  openFollowUpModal: (options?: { student?: Student | null; followUp?: PedagogicalFollowUp | null }) => void;
+
+  // Gestion des Formations Uniques
+  formations: Formation[];
+  formationEnrollments: FormationEnrollment[];
+  addFormation: (data: {
+    code: string;
+    title: string;
+    category: string;
+    targetAudience: string;
+    level: string;
+    format: FormationFormat;
+    location?: string;
+    startDate: string;
+    endDate: string;
+    scheduleText?: string;
+    durationHours: number;
+    fee: number;
+    registrationFee?: number;
+    maxCapacity: number;
+    instructorId?: string;
+    instructorName: string;
+    instructorTitle?: string;
+    certificateDelivered: boolean;
+    description?: string;
+    objectives?: string;
+    syllabus?: string;
+    prerequisites?: string;
+    materialsIncluded?: string;
+    status: FormationStatus;
+    notes?: string;
+  }) => Promise<Formation>;
+  updateFormation: (
+    id: string,
+    data: Partial<Omit<Formation, 'id' | 'createdAt' | 'syncStatus'>>
+  ) => Promise<void>;
+  deleteFormation: (id: string) => Promise<void>;
+  enrollInFormation: (data: {
+    formationId: string;
+    studentId?: string;
+    participantName: string;
+    participantPhone: string;
+    participantEmail?: string;
+    participantProfile?: string;
+    discountAmount?: number;
+    initialPaidAmount?: number;
+    paymentMethod?: string;
+    notes?: string;
+  }) => Promise<FormationEnrollment>;
+  recordFormationPayment: (params: {
+    enrollmentId: string;
+    amount: number;
+    paymentMethod: string;
+    notes?: string;
+  }) => Promise<PaymentReceipt | null>;
+  updateFormationEnrollmentStatus: (
+    enrollmentId: string,
+    status: FormationEnrollmentStatus
+  ) => Promise<void>;
+  deleteFormationEnrollment: (enrollmentId: string) => Promise<void>;
+  isFormationModalOpen: boolean;
+  setIsFormationModalOpen: (open: boolean) => void;
+  editingFormation: Formation | null;
+  setEditingFormation: (f: Formation | null) => void;
+  openFormationModal: (formation?: Formation | null) => void;
+
   // Relational Query Helpers
   getStudentPayments: (studentId: string) => PaymentReceipt[];
   getStudentExams: (studentId: string) => ExamApplication[];
@@ -470,6 +581,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [cashLoans, setCashLoans] = useState<CashLoan[]>([]);
   const [adminMemos, setAdminMemos] = useState<AdminMemo[]>([]);
   const [sessionSupervisions, setSessionSupervisions] = useState<SessionSupervision[]>([]);
+  const [pedagogicalFollowUps, setPedagogicalFollowUps] = useState<PedagogicalFollowUp[]>([]);
+  const [formations, setFormations] = useState<Formation[]>([]);
+  const [formationEnrollments, setFormationEnrollments] = useState<FormationEnrollment[]>([]);
 
   // Navigation & Filters
   const [currentTab, setCurrentTab] = useState<TabKey>('dashboard');
@@ -510,6 +624,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [isCashLoanModalOpen, setIsCashLoanModalOpen] = useState(false);
   const [selectedLoanForRepay, setSelectedLoanForRepay] = useState<CashLoan | null>(null);
+  const [isFollowUpModalOpen, setIsFollowUpModalOpen] = useState(false);
+  const [editingFollowUp, setEditingFollowUp] = useState<PedagogicalFollowUp | null>(null);
+  const [followUpTargetStudent, setFollowUpTargetStudent] = useState<Student | null>(null);
+  const [isFormationModalOpen, setIsFormationModalOpen] = useState(false);
+  const [editingFormation, setEditingFormation] = useState<Formation | null>(null);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
   const [unreadCatchUpIds, setUnreadCatchUpIds] = useState<string[]>([]);
@@ -893,6 +1012,52 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           (err) => handleFirestoreError(err, OperationType.GET, COLLECTIONS.SESSION_SUPERVISIONS)
         );
         unsubscribes.push(unsubSupervisions);
+
+        // 15. Pedagogical Follow-Ups Listener (Suivi Pédagogique Individuel)
+        const unsubFollowUps = onSnapshot(
+          collection(db, COLLECTIONS.PEDAGOGICAL_FOLLOWUPS),
+          (snapshot) => {
+            const list: PedagogicalFollowUp[] = [];
+            snapshot.forEach((docSnap) => {
+              const raw = docSnap.data() as PedagogicalFollowUp;
+              if (raw) list.push(raw);
+            });
+            setPedagogicalFollowUps(list);
+          },
+          (err) => handleFirestoreError(err, OperationType.GET, COLLECTIONS.PEDAGOGICAL_FOLLOWUPS)
+        );
+        unsubscribes.push(unsubFollowUps);
+
+        // 16. Formations Listener
+        const unsubFormations = onSnapshot(
+          collection(db, COLLECTIONS.FORMATIONS),
+          (snapshot) => {
+            const list: Formation[] = [];
+            snapshot.forEach((docSnap) => {
+              const raw = docSnap.data() as Formation;
+              if (raw) list.push(raw);
+            });
+            setFormations(list);
+          },
+          (err) => handleFirestoreError(err, OperationType.GET, COLLECTIONS.FORMATIONS)
+        );
+        unsubscribes.push(unsubFormations);
+
+        // 17. Formation Enrollments Listener
+        const unsubFormationEnrollments = onSnapshot(
+          collection(db, COLLECTIONS.FORMATION_ENROLLMENTS),
+          (snapshot) => {
+            const list: FormationEnrollment[] = [];
+            snapshot.forEach((docSnap) => {
+              const raw = docSnap.data() as FormationEnrollment;
+              if (raw) list.push(raw);
+            });
+            setFormationEnrollments(list);
+          },
+          (err) => handleFirestoreError(err, OperationType.GET, COLLECTIONS.FORMATION_ENROLLMENTS)
+        );
+        unsubscribes.push(unsubFormationEnrollments);
+
         setIsLoading(false);
       } catch (e) {
         console.warn('Firestore realtime notice:', e);
@@ -4015,6 +4180,756 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast('Contrôle réinitialisé pour ce créneau.', 'info');
   };
 
+  const getStudentPedagogicalFollowUps = (studentId: string): PedagogicalFollowUp[] => {
+    return (pedagogicalFollowUps || [])
+      .filter((f) => f && f.studentId === studentId)
+      .sort((a, b) => (b.dateISO || '').localeCompare(a.dateISO || ''));
+  };
+
+  const openFollowUpModal = (options?: {
+    student?: Student | null;
+    followUp?: PedagogicalFollowUp | null;
+  }) => {
+    setEditingFollowUp(options?.followUp || null);
+    setFollowUpTargetStudent(options?.student || null);
+    setIsFollowUpModalOpen(true);
+  };
+
+  const addPedagogicalFollowUp = async (data: {
+    studentId: string;
+    subject: string;
+    tutorId?: string;
+    tutorName?: string;
+    periodLabel: string;
+    dateISO: string;
+    followUpType: PedagogicalFollowUpType;
+    score?: number;
+    maxScore?: number;
+    masteryLevel: MasteryLevel;
+    participationLevel?: ParticipationLevel;
+    homeworkCompletion?: HomeworkCompletion;
+    parentNotified: boolean;
+    parentFeedbackDate?: string;
+    observations: string;
+    strengths?: string;
+    areasToImprove?: string;
+    actionPlan?: string;
+  }): Promise<PedagogicalFollowUp> => {
+    const student = students.find((s) => s.id === data.studentId);
+    if (!student) {
+      throw new Error('Élève introuvable pour le suivi pédagogique.');
+    }
+
+    const nowIso = new Date().toISOString();
+    const id = `suivi-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const dateISO = (data.dateISO || new Date().toISOString().slice(0, 10)).slice(0, 20);
+    const cleanObservations = (data.observations || '').trim().slice(0, 1000);
+    const cleanStrengths = (data.strengths || '').trim().slice(0, 500);
+    const cleanAreas = (data.areasToImprove || '').trim().slice(0, 500);
+    const cleanPlan = (data.actionPlan || '').trim().slice(0, 500);
+
+    const record: PedagogicalFollowUp = {
+      id,
+      studentId: student.id,
+      studentName: (student.fullName || 'Élève').slice(0, 150),
+      ...(student.matricule ? { studentMatricule: student.matricule.slice(0, 100) } : {}),
+      studentLevel: (student.level || 'Non précisé').slice(0, 100),
+      ...(student.stream ? { studentStream: String(student.stream).slice(0, 100) } : {}),
+      ...(data.tutorId ? { tutorId: data.tutorId.slice(0, 128) } : {}),
+      ...(data.tutorName ? { tutorName: data.tutorName.slice(0, 150) } : {}),
+      subject: (data.subject || 'Bilan Général').trim().slice(0, 150),
+      periodLabel: (data.periodLabel || 'Suivi Continu').trim().slice(0, 100),
+      dateISO,
+      dateFr: formatISODateToFrench(dateISO),
+      followUpType: data.followUpType,
+      ...(typeof data.score === 'number' && !Number.isNaN(data.score)
+        ? {
+            score: Math.max(0, Math.min(20, Number(data.score))),
+            maxScore: data.maxScore && data.maxScore > 0 ? data.maxScore : 20,
+          }
+        : {}),
+      masteryLevel: data.masteryLevel,
+      ...(data.participationLevel ? { participationLevel: data.participationLevel } : {}),
+      ...(data.homeworkCompletion ? { homeworkCompletion: data.homeworkCompletion } : {}),
+      parentNotified: Boolean(data.parentNotified),
+      ...(data.parentNotified
+        ? {
+            parentFeedbackDate: (
+              data.parentFeedbackDate || new Date().toISOString().slice(0, 10)
+            ).slice(0, 30),
+          }
+        : {}),
+      observations: cleanObservations,
+      ...(cleanStrengths ? { strengths: cleanStrengths } : {}),
+      ...(cleanAreas ? { areasToImprove: cleanAreas } : {}),
+      ...(cleanPlan ? { actionPlan: cleanPlan } : {}),
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      syncStatus: 'synced',
+      agentId: currentUser.id,
+      agentName: currentUser.fullName,
+      agentRole: currentUser.role,
+      agentAvatar: currentUser.avatar,
+    };
+
+    setPedagogicalFollowUps((prev) => [record, ...prev]);
+
+    await safeFirestoreWrite(
+      setDoc(doc(db, COLLECTIONS.PEDAGOGICAL_FOLLOWUPS, id), sanitizeForFirestore(record)),
+      1200
+    );
+
+    showToast(
+      `Suivi pédagogique enregistré pour ${student.fullName} (${record.subject}).`,
+      record.masteryLevel === 'Fragile' || record.followUpType === 'Alerte Difficulté'
+        ? 'warning'
+        : 'success'
+    );
+
+    return record;
+  };
+
+  const updatePedagogicalFollowUp = async (
+    id: string,
+    data: Partial<Omit<PedagogicalFollowUp, 'id' | 'createdAt' | 'syncStatus'>>
+  ): Promise<void> => {
+    const existing = pedagogicalFollowUps.find((f) => f.id === id);
+    if (!existing) return;
+
+    const nextDateISO = (data.dateISO || existing.dateISO).slice(0, 20);
+    const hasScore =
+      data.score !== undefined
+        ? typeof data.score === 'number' && !Number.isNaN(data.score)
+        : typeof existing.score === 'number' && !Number.isNaN(existing.score);
+
+    const resolvedScore =
+      data.score !== undefined ? data.score : existing.score;
+
+    const cleanObservations = (
+      data.observations !== undefined ? data.observations : existing.observations
+    )
+      .trim()
+      .slice(0, 1000);
+    const cleanStrengths = (
+      data.strengths !== undefined ? data.strengths : existing.strengths || ''
+    )
+      .trim()
+      .slice(0, 500);
+    const cleanAreas = (
+      data.areasToImprove !== undefined ? data.areasToImprove : existing.areasToImprove || ''
+    )
+      .trim()
+      .slice(0, 500);
+    const cleanPlan = (
+      data.actionPlan !== undefined ? data.actionPlan : existing.actionPlan || ''
+    )
+      .trim()
+      .slice(0, 500);
+
+    const updated: PedagogicalFollowUp = {
+      ...existing,
+      ...data,
+      dateISO: nextDateISO,
+      dateFr: formatISODateToFrench(nextDateISO),
+      subject: (data.subject ?? existing.subject).trim().slice(0, 150),
+      periodLabel: (data.periodLabel ?? existing.periodLabel).trim().slice(0, 100),
+      observations: cleanObservations,
+      updatedAt: new Date().toISOString(),
+      agentId: currentUser.id,
+      agentName: currentUser.fullName,
+      agentRole: currentUser.role,
+      agentAvatar: currentUser.avatar,
+    };
+
+    if (hasScore && typeof resolvedScore === 'number') {
+      updated.score = Math.max(0, Math.min(20, Number(resolvedScore)));
+      updated.maxScore = updated.maxScore || 20;
+    } else {
+      delete updated.score;
+      delete updated.maxScore;
+    }
+
+    if (cleanStrengths) updated.strengths = cleanStrengths;
+    else delete updated.strengths;
+
+    if (cleanAreas) updated.areasToImprove = cleanAreas;
+    else delete updated.areasToImprove;
+
+    if (cleanPlan) updated.actionPlan = cleanPlan;
+    else delete updated.actionPlan;
+
+    if (!updated.tutorId) delete updated.tutorId;
+    if (!updated.tutorName) delete updated.tutorName;
+    if (!updated.parentNotified) delete updated.parentFeedbackDate;
+
+    setPedagogicalFollowUps((prev) =>
+      prev.map((item) => (item.id === id ? updated : item))
+    );
+
+    await safeFirestoreWrite(
+      setDoc(doc(db, COLLECTIONS.PEDAGOGICAL_FOLLOWUPS, id), sanitizeForFirestore(updated)),
+      1200
+    );
+
+    showToast(`Fiche de suivi mise à jour pour ${updated.studentName}.`, 'success');
+  };
+
+  const togglePedagogicalParentNotified = async (id: string): Promise<void> => {
+    const existing = pedagogicalFollowUps.find((f) => f.id === id);
+    if (!existing) return;
+    const nextNotified = !existing.parentNotified;
+    await updatePedagogicalFollowUp(id, {
+      parentNotified: nextNotified,
+      parentFeedbackDate: nextNotified ? new Date().toISOString().slice(0, 10) : undefined,
+    });
+  };
+
+  const deletePedagogicalFollowUp = async (id: string): Promise<void> => {
+    setPedagogicalFollowUps((prev) => prev.filter((f) => f.id !== id));
+    await safeFirestoreWrite(
+      deleteDoc(doc(db, COLLECTIONS.PEDAGOGICAL_FOLLOWUPS, id)),
+      1200
+    );
+    showToast('Entrée de suivi pédagogique supprimée.', 'info');
+  };
+
+  const openFormationModal = (formation?: Formation | null) => {
+    setEditingFormation(formation || null);
+    setIsFormationModalOpen(true);
+  };
+
+  const addFormation = async (data: {
+    code: string;
+    title: string;
+    category: string;
+    targetAudience: string;
+    level: string;
+    format: FormationFormat;
+    location?: string;
+    startDate: string;
+    endDate: string;
+    scheduleText?: string;
+    durationHours: number;
+    fee: number;
+    registrationFee?: number;
+    maxCapacity: number;
+    instructorId?: string;
+    instructorName: string;
+    instructorTitle?: string;
+    certificateDelivered: boolean;
+    description?: string;
+    objectives?: string;
+    syllabus?: string;
+    prerequisites?: string;
+    materialsIncluded?: string;
+    status: FormationStatus;
+    notes?: string;
+  }): Promise<Formation> => {
+    const cleanCode = (data.code || '').trim().toUpperCase().slice(0, 60);
+    const cleanTitle = (data.title || '').trim().slice(0, 200);
+
+    if (!cleanCode || !cleanTitle || !(data.instructorName || '').trim()) {
+      showToast('Code, intitulé et formateur sont obligatoires.', 'warning');
+      throw new Error('Code, intitulé et formateur sont obligatoires.');
+    }
+
+    // Unicité stricte du code et de l'intitulé de chaque formation
+    const duplicateCode = formations.find(
+      (f) => f.code.trim().toLowerCase() === cleanCode.toLowerCase()
+    );
+    if (duplicateCode) {
+      const msg = `Le code "${cleanCode}" est déjà utilisé par une autre formation.`;
+      showToast(msg, 'warning');
+      throw new Error(msg);
+    }
+
+    const duplicateTitle = formations.find(
+      (f) => f.title.trim().toLowerCase() === cleanTitle.toLowerCase()
+    );
+    if (duplicateTitle) {
+      const msg = `Une formation intitulée "${cleanTitle}" existe déjà. Chaque formation doit être unique.`;
+      showToast(msg, 'warning');
+      throw new Error(msg);
+    }
+
+    const nowIso = new Date().toISOString();
+    const id = `form-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const fee = Math.max(0, Number(data.fee || 0));
+    const registrationFee = Math.max(0, Number(data.registrationFee || 0));
+    const durationHours = Math.max(1, Math.min(2000, Number(data.durationHours || 1)));
+    const maxCapacity = Math.max(1, Math.min(5000, Math.round(Number(data.maxCapacity || 1))));
+
+    const cleanLocation = (data.location || '').trim().slice(0, 200);
+    const cleanSchedule = (data.scheduleText || '').trim().slice(0, 150);
+    const cleanInstructorTitle = (data.instructorTitle || '').trim().slice(0, 150);
+    const cleanDescription = (data.description || '').trim().slice(0, 1000);
+    const cleanObjectives = (data.objectives || '').trim().slice(0, 1000);
+    const cleanSyllabus = (data.syllabus || '').trim().slice(0, 1500);
+    const cleanPrerequisites = (data.prerequisites || '').trim().slice(0, 500);
+    const cleanMaterials = (data.materialsIncluded || '').trim().slice(0, 500);
+    const cleanNotes = (data.notes || '').trim().slice(0, 500);
+
+    const record: Formation = {
+      id,
+      code: cleanCode,
+      title: cleanTitle,
+      category: (data.category || 'Atelier Spécialisé').trim().slice(0, 120),
+      targetAudience: (data.targetAudience || 'Tout public').trim().slice(0, 150),
+      level: (data.level || 'Tous niveaux').trim().slice(0, 100),
+      format: data.format,
+      ...(cleanLocation ? { location: cleanLocation } : {}),
+      startDate: (data.startDate || nowIso.slice(0, 10)).slice(0, 20),
+      endDate: (data.endDate || data.startDate || nowIso.slice(0, 10)).slice(0, 20),
+      ...(cleanSchedule ? { scheduleText: cleanSchedule } : {}),
+      durationHours,
+      fee,
+      ...(registrationFee > 0 ? { registrationFee } : {}),
+      maxCapacity,
+      ...(data.instructorId ? { instructorId: data.instructorId.slice(0, 128) } : {}),
+      instructorName: data.instructorName.trim().slice(0, 150),
+      ...(cleanInstructorTitle ? { instructorTitle: cleanInstructorTitle } : {}),
+      certificateDelivered: Boolean(data.certificateDelivered),
+      ...(cleanDescription ? { description: cleanDescription } : {}),
+      ...(cleanObjectives ? { objectives: cleanObjectives } : {}),
+      ...(cleanSyllabus ? { syllabus: cleanSyllabus } : {}),
+      ...(cleanPrerequisites ? { prerequisites: cleanPrerequisites } : {}),
+      ...(cleanMaterials ? { materialsIncluded: cleanMaterials } : {}),
+      status: data.status,
+      ...(cleanNotes ? { notes: cleanNotes } : {}),
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      syncStatus: 'synced',
+      agentId: currentUser.id,
+      agentName: currentUser.fullName,
+      agentRole: currentUser.role,
+      agentAvatar: currentUser.avatar,
+    };
+
+    const newOp: OperationItem = {
+      id: `op-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      type: 'formation',
+      title: `Nouvelle Formation · ${record.code}`,
+      subtitle: `${record.title} (${record.format} · ${fee.toLocaleString()} F)`,
+      referenceId: record.code,
+      amount: fee,
+      timestamp: getCurrentFrenchDateTime(),
+      syncStatus: 'synced',
+      metaBadge: record.category,
+      agentId: currentUser.id,
+      agentName: currentUser.fullName,
+      agentRole: currentUser.role,
+      agentAvatar: currentUser.avatar,
+    };
+
+    setFormations((prev) => [record, ...prev]);
+    setOperations((prev) => [newOp, ...prev]);
+
+    await safeFirestoreWrite(
+      Promise.all([
+        setDoc(doc(db, COLLECTIONS.FORMATIONS, id), sanitizeForFirestore(record)),
+        setDoc(doc(db, COLLECTIONS.OPERATIONS, newOp.id), sanitizeForFirestore(newOp)),
+      ]),
+      1200
+    );
+
+    showToast(`Formation unique "${record.title}" (${record.code}) organisée et enregistrée.`, 'success');
+    return record;
+  };
+
+  const updateFormation = async (
+    id: string,
+    data: Partial<Omit<Formation, 'id' | 'createdAt' | 'syncStatus'>>
+  ): Promise<void> => {
+    const existing = formations.find((f) => f.id === id);
+    if (!existing) return;
+
+    const nextCode = (data.code !== undefined ? data.code : existing.code).trim().toUpperCase().slice(0, 60);
+    const nextTitle = (data.title !== undefined ? data.title : existing.title).trim().slice(0, 200);
+
+    if (!nextCode || !nextTitle) {
+      showToast('Le code et le titre de la formation sont obligatoires.', 'warning');
+      throw new Error('Le code et le titre sont obligatoires.');
+    }
+
+    const dupCode = formations.find(
+      (f) => f.id !== id && f.code.trim().toLowerCase() === nextCode.toLowerCase()
+    );
+    if (dupCode) {
+      const msg = `Le code "${nextCode}" est déjà attribué à une autre formation.`;
+      showToast(msg, 'warning');
+      throw new Error(msg);
+    }
+
+    const dupTitle = formations.find(
+      (f) => f.id !== id && f.title.trim().toLowerCase() === nextTitle.toLowerCase()
+    );
+    if (dupTitle) {
+      const msg = `Une autre formation porte déjà l'intitulé "${nextTitle}".`;
+      showToast(msg, 'warning');
+      throw new Error(msg);
+    }
+
+    const updated: Formation = {
+      ...existing,
+      ...data,
+      code: nextCode,
+      title: nextTitle,
+      category: (data.category ?? existing.category).trim().slice(0, 120),
+      targetAudience: (data.targetAudience ?? existing.targetAudience).trim().slice(0, 150),
+      level: (data.level ?? existing.level).trim().slice(0, 100),
+      instructorName: (data.instructorName ?? existing.instructorName).trim().slice(0, 150),
+      durationHours: Math.max(1, Math.min(2000, Number(data.durationHours ?? existing.durationHours))),
+      fee: Math.max(0, Number(data.fee ?? existing.fee)),
+      maxCapacity: Math.max(1, Math.min(5000, Math.round(Number(data.maxCapacity ?? existing.maxCapacity)))),
+      updatedAt: new Date().toISOString(),
+      agentId: currentUser.id,
+      agentName: currentUser.fullName,
+      agentRole: currentUser.role,
+      agentAvatar: currentUser.avatar,
+    };
+
+    const trimOpt = (val: string | undefined, max: number) => {
+      const t = (val || '').trim().slice(0, max);
+      return t || undefined;
+    };
+
+    const regFee = Number(data.registrationFee !== undefined ? data.registrationFee : existing.registrationFee || 0);
+    if (regFee > 0) updated.registrationFee = regFee;
+    else delete updated.registrationFee;
+
+    const cleanFields: Array<[keyof Formation, number]> = [
+      ['location', 200],
+      ['scheduleText', 150],
+      ['instructorTitle', 150],
+      ['description', 1000],
+      ['objectives', 1000],
+      ['syllabus', 1500],
+      ['prerequisites', 500],
+      ['materialsIncluded', 500],
+      ['notes', 500],
+    ];
+    for (const [field, maxLen] of cleanFields) {
+      const val = trimOpt(updated[field] as string | undefined, maxLen);
+      if (val) (updated as any)[field] = val;
+      else delete (updated as any)[field];
+    }
+    if (!updated.instructorId) delete updated.instructorId;
+
+    setFormations((prev) => prev.map((f) => (f.id === id ? updated : f)));
+
+    const linkedEnrollments = formationEnrollments.filter((e) => e.formationId === id);
+    const codeOrTitleChanged = existing.code !== nextCode || existing.title !== nextTitle;
+    if (codeOrTitleChanged && linkedEnrollments.length > 0) {
+      setFormationEnrollments((prev) =>
+        prev.map((e) =>
+          e.formationId === id
+            ? { ...e, formationCode: nextCode, formationTitle: nextTitle }
+            : e
+        )
+      );
+    }
+
+    const writes: Promise<any>[] = [
+      setDoc(doc(db, COLLECTIONS.FORMATIONS, id), sanitizeForFirestore(updated)),
+    ];
+    if (codeOrTitleChanged) {
+      linkedEnrollments.forEach((enr) => {
+        writes.push(
+          setDoc(
+            doc(db, COLLECTIONS.FORMATION_ENROLLMENTS, enr.id),
+            sanitizeForFirestore({
+              ...enr,
+              formationCode: nextCode,
+              formationTitle: nextTitle,
+            })
+          )
+        );
+      });
+    }
+
+    await safeFirestoreWrite(Promise.all(writes), 1500);
+    showToast(`Formation "${updated.title}" mise à jour.`, 'success');
+  };
+
+  const deleteFormation = async (id: string): Promise<void> => {
+    const target = formations.find((f) => f.id === id);
+    const linked = formationEnrollments.filter((e) => e.formationId === id);
+
+    setFormations((prev) => prev.filter((f) => f.id !== id));
+    setFormationEnrollments((prev) => prev.filter((e) => e.formationId !== id));
+
+    const deletes: Promise<any>[] = [
+      deleteDoc(doc(db, COLLECTIONS.FORMATIONS, id)),
+      ...linked.map((e) => deleteDoc(doc(db, COLLECTIONS.FORMATION_ENROLLMENTS, e.id))),
+    ];
+    await safeFirestoreWrite(Promise.all(deletes), 1500);
+    showToast(
+      target
+        ? `Formation "${target.title}" supprimée${linked.length > 0 ? ` (${linked.length} inscription(s) retirée(s))` : ''}.`
+        : 'Formation supprimée.',
+      'info'
+    );
+  };
+
+  const enrollInFormation = async (data: {
+    formationId: string;
+    studentId?: string;
+    participantName: string;
+    participantPhone: string;
+    participantEmail?: string;
+    participantProfile?: string;
+    discountAmount?: number;
+    initialPaidAmount?: number;
+    paymentMethod?: string;
+    notes?: string;
+  }): Promise<FormationEnrollment> => {
+    const formation = formations.find((f) => f.id === data.formationId);
+    if (!formation) {
+      throw new Error('Formation introuvable.');
+    }
+
+    const activeEnrollments = formationEnrollments.filter(
+      (e) => e.formationId === formation.id && e.status !== 'Abandon'
+    );
+    if (activeEnrollments.length >= formation.maxCapacity) {
+      const msg = `Capacité maximale atteinte (${formation.maxCapacity} places) pour "${formation.title}".`;
+      showToast(msg, 'warning');
+      throw new Error(msg);
+    }
+
+    const cleanName = (data.participantName || '').trim().slice(0, 150);
+    const cleanPhone = (data.participantPhone || '').trim().slice(0, 50);
+
+    const alreadyEnrolled = activeEnrollments.find((e) => {
+      if (data.studentId && e.studentId && e.studentId === data.studentId) return true;
+      return (
+        e.participantName.trim().toLowerCase() === cleanName.toLowerCase() &&
+        cleanPhone &&
+        e.participantPhone.trim() === cleanPhone
+      );
+    });
+    if (alreadyEnrolled) {
+      const msg = `${cleanName} est déjà inscrit(e) à cette formation.`;
+      showToast(msg, 'warning');
+      throw new Error(msg);
+    }
+
+    const baseTotal = Math.max(0, Number(formation.fee || 0)) + Math.max(0, Number(formation.registrationFee || 0));
+    const discount = Math.max(0, Math.min(baseTotal, Number(data.discountAmount || 0)));
+    const agreedFee = Math.max(0, baseTotal - discount);
+    const initialPaid = Math.max(0, Math.min(agreedFee, Number(data.initialPaidAmount || 0)));
+
+    const paymentStatus: FormationEnrollment['paymentStatus'] =
+      agreedFee === 0 || initialPaid >= agreedFee
+        ? 'Payé'
+        : initialPaid > 0
+        ? 'Partiel'
+        : 'En attente';
+
+    const nowIso = new Date().toISOString();
+    const enrolledAt = nowIso.slice(0, 10);
+    const id = `fenr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const enrollmentNumber = `FINSC-${new Date().getFullYear()}-${String(
+      formationEnrollments.length + 1
+    ).padStart(4, '0')}`;
+
+    const cleanEmail = (data.participantEmail || '').trim().slice(0, 150);
+    const cleanProfile = (data.participantProfile || '').trim().slice(0, 150);
+    const cleanNotes = (data.notes || '').trim().slice(0, 500);
+
+    const enrollment: FormationEnrollment = {
+      id,
+      enrollmentNumber,
+      formationId: formation.id,
+      formationCode: formation.code,
+      formationTitle: formation.title,
+      ...(data.studentId ? { studentId: data.studentId.slice(0, 128) } : {}),
+      participantName: cleanName,
+      participantPhone: cleanPhone || 'Non précisé',
+      ...(cleanEmail ? { participantEmail: cleanEmail } : {}),
+      ...(cleanProfile ? { participantProfile: cleanProfile } : {}),
+      agreedFee,
+      ...(discount > 0 ? { discountAmount: discount } : {}),
+      paidAmount: initialPaid,
+      paymentStatus,
+      status: initialPaid >= agreedFee && agreedFee > 0 ? 'Confirmé' : 'Inscrit',
+      enrolledAt,
+      ...(cleanNotes ? { notes: cleanNotes } : {}),
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      syncStatus: 'synced',
+      agentId: currentUser.id,
+      agentName: currentUser.fullName,
+      agentRole: currentUser.role,
+      agentAvatar: currentUser.avatar,
+    };
+
+    setFormationEnrollments((prev) => [enrollment, ...prev]);
+
+    const writes: Promise<any>[] = [
+      setDoc(
+        doc(db, COLLECTIONS.FORMATION_ENROLLMENTS, id),
+        sanitizeForFirestore(enrollment)
+      ),
+    ];
+
+    // Enregistrement comptable réel en caisse si un montant a été encaissé à l'inscription
+    if (initialPaid > 0) {
+      await addPayment({
+        studentId: data.studentId,
+        studentName: cleanName,
+        category: 'Formation',
+        grossAmount: discount > 0 ? baseTotal : undefined,
+        discountAmount: discount > 0 ? discount : undefined,
+        discountReason: discount > 0 ? `Remise formation ${formation.code}` : undefined,
+        amount: initialPaid,
+        paymentMethod: data.paymentMethod || 'Espèces',
+        paymentDate: getCurrentFrenchDateTime(),
+        cashierName: `${currentUser.fullName} (${currentUser.role})`,
+        status: 'Validé',
+        notes: `Formation ${formation.code} — ${formation.title} (${enrollmentNumber})`,
+      });
+    } else {
+      const newOp: OperationItem = {
+        id: `op-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        type: 'formation',
+        title: `Inscription Formation · ${formation.code}`,
+        subtitle: `${cleanName} · ${formation.title} (Tarif ${agreedFee.toLocaleString()} F)`,
+        referenceId: enrollmentNumber,
+        studentId: data.studentId,
+        amount: agreedFee,
+        timestamp: getCurrentFrenchDateTime(),
+        syncStatus: 'synced',
+        metaBadge: 'En attente',
+        agentId: currentUser.id,
+        agentName: currentUser.fullName,
+        agentRole: currentUser.role,
+        agentAvatar: currentUser.avatar,
+      };
+      setOperations((prev) => [newOp, ...prev]);
+      writes.push(
+        setDoc(doc(db, COLLECTIONS.OPERATIONS, newOp.id), sanitizeForFirestore(newOp))
+      );
+    }
+
+    await safeFirestoreWrite(Promise.all(writes), 1200);
+    showToast(
+      `${cleanName} inscrit(e) à "${formation.title}"${initialPaid > 0 ? ` (${initialPaid.toLocaleString()} F encaissés)` : ''}.`,
+      'success'
+    );
+    return enrollment;
+  };
+
+  const recordFormationPayment = async (params: {
+    enrollmentId: string;
+    amount: number;
+    paymentMethod: string;
+    notes?: string;
+  }): Promise<PaymentReceipt | null> => {
+    const enrollment = formationEnrollments.find((e) => e.id === params.enrollmentId);
+    if (!enrollment) return null;
+
+    const remaining = Math.max(0, enrollment.agreedFee - enrollment.paidAmount);
+    const payAmount = Math.max(0, Math.min(remaining, Number(params.amount || 0)));
+    if (payAmount <= 0) {
+      showToast('Montant invalide ou inscription déjà soldée.', 'warning');
+      return null;
+    }
+
+    const nextPaid = enrollment.paidAmount + payAmount;
+    const nextPaymentStatus: FormationEnrollment['paymentStatus'] =
+      nextPaid >= enrollment.agreedFee ? 'Payé' : 'Partiel';
+    const nextStatus: FormationEnrollmentStatus =
+      enrollment.status === 'Inscrit' && nextPaymentStatus === 'Payé'
+        ? 'Confirmé'
+        : enrollment.status;
+
+    const updated: FormationEnrollment = {
+      ...enrollment,
+      paidAmount: nextPaid,
+      paymentStatus: nextPaymentStatus,
+      status: nextStatus,
+      updatedAt: new Date().toISOString(),
+    };
+
+    setFormationEnrollments((prev) =>
+      prev.map((e) => (e.id === enrollment.id ? updated : e))
+    );
+
+    const receipt = await addPayment({
+      studentId: enrollment.studentId,
+      studentName: enrollment.participantName,
+      category: 'Formation',
+      amount: payAmount,
+      paymentMethod: params.paymentMethod || 'Espèces',
+      paymentDate: getCurrentFrenchDateTime(),
+      cashierName: `${currentUser.fullName} (${currentUser.role})`,
+      status: 'Validé',
+      notes:
+        params.notes?.trim() ||
+        `Règlement Formation ${enrollment.formationCode} — ${enrollment.formationTitle} (${enrollment.enrollmentNumber})`,
+    });
+
+    await safeFirestoreWrite(
+      setDoc(
+        doc(db, COLLECTIONS.FORMATION_ENROLLMENTS, enrollment.id),
+        sanitizeForFirestore(updated)
+      ),
+      1200
+    );
+
+    showToast(
+      `Paiement de ${payAmount.toLocaleString()} F enregistré pour ${enrollment.participantName}.`,
+      'success'
+    );
+    return receipt;
+  };
+
+  const updateFormationEnrollmentStatus = async (
+    enrollmentId: string,
+    status: FormationEnrollmentStatus
+  ): Promise<void> => {
+    const existing = formationEnrollments.find((e) => e.id === enrollmentId);
+    if (!existing) return;
+
+    const certNumber =
+      status === 'Certifié'
+        ? existing.certificateNumber ||
+          `ATT-${existing.formationCode}-${String(
+            formationEnrollments.filter((e) => e.formationId === existing.formationId && e.certificateNumber).length + 1
+          ).padStart(3, '0')}`
+        : existing.certificateNumber;
+
+    const updated: FormationEnrollment = {
+      ...existing,
+      status,
+      ...(certNumber ? { certificateNumber: certNumber } : {}),
+      updatedAt: new Date().toISOString(),
+    };
+
+    setFormationEnrollments((prev) =>
+      prev.map((e) => (e.id === enrollmentId ? updated : e))
+    );
+
+    await safeFirestoreWrite(
+      setDoc(
+        doc(db, COLLECTIONS.FORMATION_ENROLLMENTS, enrollmentId),
+        sanitizeForFirestore(updated)
+      ),
+      1200
+    );
+    showToast(`Statut de ${existing.participantName} mis à jour : ${status}.`, 'success');
+  };
+
+  const deleteFormationEnrollment = async (enrollmentId: string): Promise<void> => {
+    setFormationEnrollments((prev) => prev.filter((e) => e.id !== enrollmentId));
+    await safeFirestoreWrite(
+      deleteDoc(doc(db, COLLECTIONS.FORMATION_ENROLLMENTS, enrollmentId)),
+      1200
+    );
+    showToast('Inscription à la formation retirée.', 'info');
+  };
+
   return (
     <AppContext.Provider
       value={{
@@ -4136,6 +5051,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         unreadCatchUpIds,
         markCatchUpAlertAsRead,
         markAllCatchUpAlertsAsRead,
+        pedagogicalFollowUps,
+        getStudentPedagogicalFollowUps,
+        addPedagogicalFollowUp,
+        updatePedagogicalFollowUp,
+        deletePedagogicalFollowUp,
+        togglePedagogicalParentNotified,
+        isFollowUpModalOpen,
+        setIsFollowUpModalOpen,
+        editingFollowUp,
+        setEditingFollowUp,
+        followUpTargetStudent,
+        setFollowUpTargetStudent,
+        openFollowUpModal,
+        formations,
+        formationEnrollments,
+        addFormation,
+        updateFormation,
+        deleteFormation,
+        enrollInFormation,
+        recordFormationPayment,
+        updateFormationEnrollmentStatus,
+        deleteFormationEnrollment,
+        isFormationModalOpen,
+        setIsFormationModalOpen,
+        editingFormation,
+        setEditingFormation,
+        openFormationModal,
         getStudentPayments,
         getStudentExams,
         getStudentSupplies,

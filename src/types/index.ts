@@ -2,7 +2,7 @@ export type NetworkStatus = 'online' | 'offline' | 'syncing';
 
 export type TimePeriod = 'today' | 'week' | 'month' | 'term' | 'year';
 
-export type TabKey = 'dashboard' | 'inscriptions' | 'paiements' | 'depenses' | 'concours' | 'encadreurs' | 'supervision' | 'boutique' | 'settings';
+export type TabKey = 'dashboard' | 'inscriptions' | 'suivi' | 'formations' | 'paiements' | 'depenses' | 'concours' | 'encadreurs' | 'supervision' | 'boutique' | 'settings';
 
 export type ThemeMode = 'dark' | 'light';
 
@@ -594,7 +594,7 @@ export interface Expense {
 
 export interface OperationItem {
   id: string;
-  type: 'inscription' | 'paiement' | 'vente' | 'concours' | 'salaire' | 'depense' | 'pret' | 'remboursement';
+  type: 'inscription' | 'paiement' | 'vente' | 'concours' | 'salaire' | 'depense' | 'pret' | 'remboursement' | 'formation';
   title: string;
   subtitle: string;
   referenceId: string;
@@ -675,4 +675,136 @@ export interface CashLoan {
   agentRole: AgentRole;
   agentAvatar?: string;
 }
+
+export type PedagogicalFollowUpType =
+  | 'Évaluation'
+  | 'Bilan Pédagogique'
+  | 'Suivi Comportement'
+  | 'Alerte Difficulté'
+  | 'Entretien Parent';
+
+export type MasteryLevel =
+  | 'Acquis'
+  | "En cours d'acquisition"
+  | 'À consolider'
+  | 'Fragile';
+
+export type ParticipationLevel =
+  | 'Excellente'
+  | 'Active'
+  | 'Moyenne'
+  | 'Passive';
+
+export type HomeworkCompletion = 'Régulier' | 'Partiel' | 'Non fait';
+
+export interface PedagogicalFollowUp {
+  id: string;
+  studentId: string;
+  studentName: string;
+  studentMatricule?: string;
+  studentLevel: string;
+  studentStream?: string;
+  tutorId?: string;
+  tutorName?: string;
+  subject: string;
+  periodLabel: string;
+  dateISO: string; // YYYY-MM-DD
+  dateFr: string; // DD/MM/YYYY
+  followUpType: PedagogicalFollowUpType;
+  score?: number; // Note / 20 (optionnelle)
+  maxScore?: number; // Défaut: 20
+  masteryLevel: MasteryLevel;
+  participationLevel?: ParticipationLevel;
+  homeworkCompletion?: HomeworkCompletion;
+  parentNotified: boolean;
+  parentFeedbackDate?: string;
+  observations: string;
+  strengths?: string;
+  areasToImprove?: string;
+  actionPlan?: string;
+  createdAt: string;
+  updatedAt: string;
+  syncStatus: SyncState;
+  agentId: string;
+  agentName: string;
+  agentRole: AgentRole;
+  agentAvatar?: string;
+}
+
+export type FormationFormat = 'Présentiel' | 'En ligne' | 'Hybride';
+
+export type FormationStatus =
+  | 'Planifiée'
+  | 'Inscriptions ouvertes'
+  | 'En cours'
+  | 'Terminée'
+  | 'Annulée';
+
+export interface Formation {
+  id: string;
+  code: string; // Code unique (ex: "FORM-2026-001")
+  title: string; // Intitulé unique de la formation
+  category: string;
+  targetAudience: string; // Public cible (ex: "Élèves Terminale", "Tout public")
+  level: string; // Niveau requis (ex: "Tous niveaux", "Débutant", "Intermédiaire", "Avancé")
+  format: FormationFormat;
+  location?: string; // Lieu / Salle / Lien visio
+  startDate: string; // YYYY-MM-DD
+  endDate: string; // YYYY-MM-DD
+  scheduleText?: string; // Horaires (ex: "Sam & Dim · 09h-13h")
+  durationHours: number; // Volume horaire total
+  fee: number; // Tarif de la formation en FCFA
+  registrationFee?: number; // Frais d'inscription / support optionnels en FCFA
+  maxCapacity: number; // Nombre maximal de places
+  instructorId?: string; // ID encadreur interne (optionnel)
+  instructorName: string; // Nom du formateur principal
+  instructorTitle?: string; // Qualification / spécialité du formateur
+  certificateDelivered: boolean; // Attestation délivrée en fin de formation
+  description?: string;
+  objectives?: string;
+  syllabus?: string;
+  prerequisites?: string;
+  materialsIncluded?: string;
+  status: FormationStatus;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+  syncStatus: SyncState;
+  agentId: string;
+  agentName: string;
+  agentRole: AgentRole;
+  agentAvatar?: string;
+}
+
+export type FormationEnrollmentStatus = 'Inscrit' | 'Confirmé' | 'Certifié' | 'Abandon';
+
+export interface FormationEnrollment {
+  id: string;
+  enrollmentNumber: string; // ex: "FINSC-2026-0001"
+  formationId: string;
+  formationCode: string;
+  formationTitle: string;
+  studentId?: string; // Optionnel si le participant est un élève déjà inscrit au centre
+  participantName: string;
+  participantPhone: string;
+  participantEmail?: string;
+  participantProfile?: string;
+  agreedFee: number; // Tarif net appliqué en FCFA
+  discountAmount?: number;
+  paidAmount: number;
+  paymentStatus: 'Payé' | 'Partiel' | 'En attente';
+  status: FormationEnrollmentStatus;
+  certificateNumber?: string;
+  enrolledAt: string; // YYYY-MM-DD
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+  syncStatus: SyncState;
+  agentId: string;
+  agentName: string;
+  agentRole: AgentRole;
+  agentAvatar?: string;
+}
+
+
 

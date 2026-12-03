@@ -1,7 +1,8 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { CAB_APPUIS_LOGO, CAB_APPUIS_INFO } from '../assets/logo';
-import { Student, Tutor, PaymentReceipt, MonthlyInvoice, TutoringGroup, GroupRecord, Expense, SalaryPayment, CashLoan, OperationItem } from '../types';
+import { Student, Tutor, PaymentReceipt, MonthlyInvoice, TutoringGroup, GroupRecord, Expense, SalaryPayment, CashLoan, OperationItem, PedagogicalFollowUp, SessionSupervision, Formation, FormationEnrollment } from '../types';
+import { computeStudentPedagogicalSummary, sortFollowUpsDescending, StudentPedagogicalSummary } from './pedagogicalUtils';
 import { numberToFrenchWords } from './familyUtils';
 import { formatReceiptPaymentDate, formatSessionHours, formatISODateToFrench, parseFlexibleDate } from './dateUtils';
 import { ScheduledCourseOccurrence } from './sessionSupervisionUtils';
@@ -2384,5 +2385,630 @@ export const downloadWeeklySupervisionPDF = async (params: {
   const filename = generateUniqueDocumentFileName('supervision_seances_semaine', rangeSlug);
   doc.save(filename);
 };
+
+// ============================================================================
+// BILAN PÉDAGOGIQUE INDIVIDUEL D'UN ÉLÈVE (PDF OFFICIEL A4)
+// ============================================================================
+export const downloadStudentPedagogicalReportPDF = async (params: {
+  student: Student;
+  followUps: PedagogicalFollowUp[];
+  supervisions: SessionSupervision[];
+  tutors: Tutor[];
+  campusName?: string;
+  agentName?: string;
+}) => {
+  const { student, followUps, supervisions, tutors, campusName, agentName } = params;
+  const summary = computeStudentPedagogicalSummary(student, followUps, supervisions, tutors);
+
+  const doc = new jsPDF({
+    orientation: 'portrait',
+    unit: 'mm',
+    format: 'a4',
+  });
+
+  const logoDataUrl = await getLogoDataUrl();
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const dateStr = new Date().toLocaleDateString('fr-FR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+
+  drawOfficialHeader(
+    doc,
+    logoDataUrl,
+    'BILAN PÉDAGOGIQUE INDIVIDUEL',
+    `Site : ${campusName || 'Niamey 2000'} · Édité le ${dateStr} · Réf : ${student.matricule}`,
+    {
+      orientation: 'portrait',
+      subtitle: `Élève : ${student.fullName} · Niveau : ${student.level} (${student.stream}) · Promotion : ${student.promotion || '2026-2027'}`,
+    }
+  );
+
+  let currentY = 44;
+
+  // Fiche Identité & Assiduité
+  autoTable(doc, {
+    startY: currentY,
+    head: [['Informations Élève & Tuteur Légal', 'Synthèse Pédagogique & Assiduité']],
+    body: [
+      [
+        `Nom complet : ${student.fullName}\nMatricule : ${student.matricule}\nNiveau / Cycle : ${student.level} (${student.stream})\nTuteur légal : ${student.guardianName} (${student.guardianPhone})\nQuota hebdo : ${student.sessionsPerWeek || 3} séances/semaine`,
+        `Moyenne évaluations : ${summary.averageScore !== null ? `${summary.averageScore.toFixed(1)} / 20` : 'Non noté'}\nNiveau de maîtrise actuel : ${summary.latestMastery || 'En attente de bilan'}\nSuivis enregistrés : ${summary.followUpsCount} (${summary.parentNotifiedCount} transmis aux parents)\nSéances tenues (Fait) : ${summary.sessionsDoneCount} · Rattrapées : ${summary.sessionsCaughtUpCount}\nSéances à rattraper (en attente) : ${summary.sessionsToCatchUpPendingCount}${summary.attendanceRate !== null ? ` · Assiduité : ${summary.attendanceRate}%` : ''}`,
+      ],
+    ],
+    theme: 'grid',
+    styles: {
+      font: 'helvetica',
+      fontSize: 8,
+      cellPadding: 3,
+      textColor: [30, 41, 59],
+      lineColor: [203, 213, 225],
+      lineWidth: 0.15,
+    },
+    headStyles: {
+      fillColor: [30, 27, 75],
+      textColor: [255, 255, 255],
+      fontStyle: 'bold',
+      fontSize: 8,
+    },
+    margin: { left: 14, right: 14 },
+  });
+
+  currentY = (doc as any).lastAutoTable ? (doc as any).lastAutoTable.finalY + 7 : currentY + 34;
+
+  // Tableau 1 : Synthèse par Matière
+  if (summary.subjectStats.length > 0) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(30, 27, 75);
+    doc.text('1. PROGRESSION PAR MATIÈRE & ENCADREMENT', 14, currentY);
+
+    autoTable(doc, {
+      startY: currentY + 3,
+      head: [['Matière', 'Encadreur Référent', 'Suivis', 'Moyenne (/20)', 'Dernière Note', 'Maîtrise']],
+      body: summary.subjectStats.map((st) => [
+        st.subject,
+        st.tutorName || 'Non attribué',
+        String(st.entriesCount),
+        st.averageScore !== null ? `${st.averageScore.toFixed(1)}/20` : '—',
+        st.latestScore !== null ? `${st.latestScore.toFixed(1)}/20` : '—',
+        st.latestMastery || '—',
+      ]),
+      theme: 'grid',
+      styles: {
+        font: 'helvetica',
+        fontSize: 7.5,
+        cellPadding: 2,
+        textColor: [30, 41, 59],
+        lineColor: [203, 213, 225],
+        lineWidth: 0.1,
+      },
+      headStyles: {
+        fillColor: [67, 56, 202],
+        textColor: [255, 255, 255],
+        fontStyle: 'bold',
+      },
+      columnStyles: {
+        2: { halign: 'center' },
+        3: { halign: 'center', fontStyle: 'bold' },
+        4: { halign: 'center' },
+      },
+      margin: { left: 14, right: 14 },
+    });
+
+    currentY = (doc as any).lastAutoTable ? (doc as any).lastAutoTable.finalY + 8 : currentY + 30;
+  }
+
+  // Tableau 2 : Journal des observations et bilans pédagogiques
+  if (currentY + 25 > pageHeight - 20) {
+    doc.addPage();
+    currentY = 20;
+  }
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.setTextColor(30, 27, 75);
+  doc.text('2. HISTORIQUE DES ÉVALUATIONS, OBSERVATIONS & PLAN D\'ACTION', 14, currentY);
+
+  const orderedFollowUps = sortFollowUpsDescending(summary.followUps);
+  if (orderedFollowUps.length === 0) {
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(8);
+    doc.setTextColor(100, 116, 139);
+    doc.text('Aucune fiche de suivi pédagogique enregistrée pour cet élève à ce jour.', 14, currentY + 6);
+    currentY += 14;
+  } else {
+    autoTable(doc, {
+      startY: currentY + 3,
+      head: [['Date / Période', 'Matière & Type', 'Note / Maîtrise', 'Observations & Recommandations', 'Parent']],
+      body: orderedFollowUps.map((fu) => {
+        const details: string[] = [fu.observations];
+        if (fu.strengths) details.push(`Points forts : ${fu.strengths}`);
+        if (fu.areasToImprove) details.push(`À améliorer : ${fu.areasToImprove}`);
+        if (fu.actionPlan) details.push(`Plan d'action : ${fu.actionPlan}`);
+        return [
+          `${fu.dateFr || formatISODateToFrench(fu.dateISO)}\n${fu.periodLabel}`,
+          `${fu.subject}\n(${fu.followUpType})${fu.tutorName ? `\nEnc. : ${fu.tutorName}` : ''}`,
+          `${typeof fu.score === 'number' ? `${fu.score}/${fu.maxScore || 20}\n` : ''}${fu.masteryLevel}${fu.participationLevel ? `\nPart. : ${fu.participationLevel}` : ''}${fu.homeworkCompletion ? `\nDev. : ${fu.homeworkCompletion}` : ''}`,
+          details.join('\n'),
+          fu.parentNotified ? `Informé${fu.parentFeedbackDate ? `\n(${formatISODateToFrench(fu.parentFeedbackDate)})` : ''}` : 'À informer',
+        ];
+      }),
+      theme: 'grid',
+      styles: {
+        font: 'helvetica',
+        fontSize: 7.3,
+        cellPadding: 2.2,
+        textColor: [30, 41, 59],
+        lineColor: [203, 213, 225],
+        lineWidth: 0.1,
+        valign: 'top',
+      },
+      headStyles: {
+        fillColor: [30, 27, 75],
+        textColor: [255, 255, 255],
+        fontStyle: 'bold',
+      },
+      columnStyles: {
+        0: { cellWidth: 25 },
+        1: { cellWidth: 32 },
+        2: { cellWidth: 28 },
+        3: { cellWidth: 'auto' },
+        4: { cellWidth: 20, halign: 'center' },
+      },
+      margin: { left: 14, right: 14, bottom: 18 },
+    });
+
+    currentY = (doc as any).lastAutoTable ? (doc as any).lastAutoTable.finalY + 10 : currentY + 35;
+  }
+
+  // Bloc Signatures
+  if (currentY + 22 > pageHeight - 12) {
+    doc.addPage();
+    currentY = 24;
+  }
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  doc.setTextColor(51, 65, 85);
+  doc.text(`Responsable Pédagogique (${agentName || 'Cabinet MANI'}) :`, 16, currentY);
+  doc.text(`Visa du Parent / Tuteur (${student.guardianName}) :`, pageWidth - 96, currentY);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.5);
+  doc.setTextColor(100, 116, 139);
+  doc.text('Cachet & Signature : _________________________', 16, currentY + 10);
+  doc.text('Lu et approuvé le : _________________________', pageWidth - 96, currentY + 10);
+
+  applyPageFooters(doc);
+  const filename = generateUniqueDocumentFileName('bilan_pedagogique', `${student.matricule}_${student.fullName}`);
+  doc.save(filename);
+};
+
+// ============================================================================
+// SYNTHÈSE PÉDAGOGIQUE GLOBALE DES ÉLÈVES (PDF PAYSAGE A4)
+// ============================================================================
+export const downloadCohortPedagogicalSummaryPDF = async (params: {
+  summaries: StudentPedagogicalSummary[];
+  filterLabel?: string;
+  campusName?: string;
+  agentName?: string;
+}) => {
+  const { summaries, filterLabel, campusName, agentName } = params;
+
+  const doc = new jsPDF({
+    orientation: 'landscape',
+    unit: 'mm',
+    format: 'a4',
+  });
+
+  const logoDataUrl = await getLogoDataUrl();
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const dateStr = new Date().toLocaleDateString('fr-FR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+
+  drawOfficialHeader(
+    doc,
+    logoDataUrl,
+    'TABLEAU DE SUIVI PÉDAGOGIQUE DES ÉLÈVES',
+    `Site : ${campusName || 'Niamey 2000'} · Édité le ${dateStr} · ${summaries.length} élève(s) · ${filterLabel || 'Tous les élèves'}`,
+    { orientation: 'landscape' }
+  );
+
+  autoTable(doc, {
+    startY: 40,
+    head: [
+      [
+        'Matricule',
+        'Élève',
+        'Niveau',
+        'Suivis',
+        'Moyenne (/20)',
+        'Maîtrise Actuelle',
+        'Assiduité (Fait / Rattr.)',
+        'Dernière Observation',
+        'Alerte',
+      ],
+    ],
+    body: summaries.map((sum) => [
+      sum.student.matricule || 'N/A',
+      sum.student.fullName,
+      `${sum.student.level} (${sum.student.stream})`,
+      String(sum.followUpsCount),
+      sum.averageScore !== null ? `${sum.averageScore.toFixed(1)}/20` : '—',
+      sum.latestMastery || 'Non évalué',
+      sum.totalSupervisedSessions > 0
+        ? `${sum.sessionsDoneCount} Fait / ${sum.sessionsToCatchUpPendingCount} Rattr. (${sum.attendanceRate}%)`
+        : '—',
+      sum.latestFollowUp
+        ? `${sum.latestFollowUp.dateFr} · ${sum.latestFollowUp.subject}: ${sum.latestFollowUp.observations.slice(0, 75)}${sum.latestFollowUp.observations.length > 75 ? '...' : ''}`
+        : 'Aucun bilan saisi',
+      sum.isPedagogicalAlert ? 'À SUIVRE' : 'Normal',
+    ]),
+    theme: 'grid',
+    styles: {
+      font: 'helvetica',
+      fontSize: 7.4,
+      cellPadding: 2,
+      textColor: [30, 41, 59],
+      lineColor: [203, 213, 225],
+      lineWidth: 0.1,
+    },
+    headStyles: {
+      fillColor: [30, 27, 75],
+      textColor: [255, 255, 255],
+      fontStyle: 'bold',
+    },
+    columnStyles: {
+      0: { cellWidth: 24 },
+      1: { cellWidth: 38, fontStyle: 'bold' },
+      2: { cellWidth: 28 },
+      3: { cellWidth: 14, halign: 'center' },
+      4: { cellWidth: 22, halign: 'center', fontStyle: 'bold' },
+      5: { cellWidth: 30 },
+      6: { cellWidth: 34, halign: 'center' },
+      7: { cellWidth: 'auto' },
+      8: { cellWidth: 18, halign: 'center', fontStyle: 'bold' },
+    },
+    margin: { left: 14, right: 14, bottom: 18 },
+  });
+
+  const finalY = (doc as any).lastAutoTable ? (doc as any).lastAutoTable.finalY + 10 : pageHeight - 30;
+  if (finalY + 14 <= pageHeight - 10) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(51, 65, 85);
+    doc.text(`Édité par : ${agentName || 'Direction Pédagogique'}`, 14, finalY);
+    doc.text('Visa Direction CAS-MANI : ___________________________', pageWidth - 95, finalY);
+  }
+
+  applyPageFooters(doc);
+  const filename = generateUniqueDocumentFileName('synthese_suivi_pedagogique', campusName || 'niamey');
+  doc.save(filename);
+};
+
+// ============================================================================
+// FICHE PROGRAMME, TARIF & PARTICIPANTS D'UNE FORMATION UNIQUE (PDF PORTRAIT A4)
+// ============================================================================
+export const downloadFormationFichePDF = async (params: {
+  formation: Formation;
+  enrollments: FormationEnrollment[];
+  campusName?: string;
+  agentName?: string;
+}) => {
+  const { formation, enrollments, campusName, agentName } = params;
+  const doc = new jsPDF({
+    orientation: 'portrait',
+    unit: 'mm',
+    format: 'a4',
+  });
+
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const logoDataUrl = await getLogoDataUrl();
+
+  const totalTariff =
+    Math.max(0, Number(formation.fee || 0)) +
+    Math.max(0, Number(formation.registrationFee || 0));
+  const activeEnrollments = (enrollments || []).filter((e) => e.status !== 'Abandon');
+  const totalCollected = (enrollments || []).reduce((sum, e) => sum + (e.paidAmount || 0), 0);
+  const totalExpected = activeEnrollments.reduce((sum, e) => sum + (e.agreedFee || 0), 0);
+
+  drawOfficialHeader(
+    doc,
+    logoDataUrl,
+    `FICHE OFFICIELLE DE FORMATION — ${formation.code}`,
+    `Site : ${campusName || 'Niamey 2000'} · Statut : ${formation.status} · Format : ${formation.format}`
+  );
+
+  // Cartouche Titre & Tarif
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(199, 210, 254);
+  doc.roundedRect(14, 38, pageWidth - 28, 34, 2, 2, 'FD');
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.setTextColor(30, 27, 75);
+  doc.text(formation.title.toUpperCase(), 18, 45, { maxWidth: pageWidth - 82 });
+
+  // Tarif badge
+  doc.setFillColor(79, 70, 229);
+  doc.roundedRect(pageWidth - 62, 41, 44, 12, 1.5, 1.5, 'F');
+  doc.setFontSize(7);
+  doc.setTextColor(224, 231, 255);
+  doc.text('TARIF TOTAL', pageWidth - 40, 45.2, { align: 'center' });
+  doc.setFontSize(9.5);
+  doc.setTextColor(255, 255, 255);
+  doc.text(formatPdfFCFA(totalTariff), pageWidth - 40, 50.5, { align: 'center' });
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(51, 65, 85);
+  doc.text(
+    `Catégorie : ${formation.category}  ·  Public : ${formation.targetAudience}  ·  Niveau : ${formation.level}`,
+    18,
+    53
+  );
+  doc.text(
+    `Période : du ${formatISODateToFrench(formation.startDate)} au ${formatISODateToFrench(formation.endDate)} (${formation.durationHours}h)${formation.scheduleText ? ` · ${formation.scheduleText}` : ''}`,
+    18,
+    58.5
+  );
+  doc.text(
+    `Formateur : ${formation.instructorName}${formation.instructorTitle ? ` (${formation.instructorTitle})` : ''}  ·  Lieu : ${formation.location || 'Centre CAS-MANI'}`,
+    18,
+    64
+  );
+  doc.text(
+    `Frais : Pédagogie ${formatPdfFCFA(formation.fee)}${formation.registrationFee ? ` + Inscription/Support ${formatPdfFCFA(formation.registrationFee)}` : ''}  ·  Attestation : ${formation.certificateDelivered ? 'Oui (délivrée)' : 'Non'}`,
+    18,
+    69
+  );
+
+  let currentY = 77;
+
+  // Caractéristiques pédagogiques détaillées
+  const detailRows: [string, string][] = [];
+  if (formation.description) detailRows.push(['Présentation', formation.description]);
+  if (formation.objectives) detailRows.push(['Objectifs pédagogiques', formation.objectives]);
+  if (formation.syllabus) detailRows.push(['Programme & Modules', formation.syllabus]);
+  if (formation.prerequisites) detailRows.push(['Prérequis', formation.prerequisites]);
+  if (formation.materialsIncluded) detailRows.push(['Supports & Kit inclus', formation.materialsIncluded]);
+
+  if (detailRows.length > 0) {
+    autoTable(doc, {
+      startY: currentY,
+      head: [['Caractéristique de la Formation', 'Détails & Spécifications']],
+      body: detailRows,
+      theme: 'grid',
+      styles: {
+        font: 'helvetica',
+        fontSize: 7.8,
+        cellPadding: 2.4,
+        textColor: [30, 41, 59],
+        lineColor: [203, 213, 225],
+        lineWidth: 0.1,
+      },
+      headStyles: {
+        fillColor: [30, 27, 75],
+        textColor: [255, 255, 255],
+        fontStyle: 'bold',
+      },
+      columnStyles: {
+        0: { cellWidth: 46, fontStyle: 'bold' },
+        1: { cellWidth: 'auto' },
+      },
+      margin: { left: 14, right: 14 },
+    });
+    currentY = ((doc as any).lastAutoTable?.finalY || currentY + 25) + 7;
+  }
+
+  if (currentY + 35 > pageHeight - 18) {
+    doc.addPage();
+    currentY = 20;
+  }
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.5);
+  doc.setTextColor(30, 27, 75);
+  doc.text(
+    `PARTICIPANTS INSCRITS (${activeEnrollments.length} / ${formation.maxCapacity} places) — Encaissé : ${formatPdfFCFA(totalCollected)} / ${formatPdfFCFA(totalExpected)}`,
+    14,
+    currentY
+  );
+
+  const partRows =
+    enrollments.length > 0
+      ? enrollments.map((e, idx) => [
+          String(idx + 1),
+          e.enrollmentNumber,
+          e.participantName,
+          e.participantPhone,
+          formatPdfFCFA(e.agreedFee),
+          formatPdfFCFA(e.paidAmount),
+          formatPdfFCFA(Math.max(0, e.agreedFee - e.paidAmount)),
+          e.status,
+        ])
+      : [['-', '-', 'Aucun participant inscrit pour le moment', '-', '-', '-', '-', '-']];
+
+  autoTable(doc, {
+    startY: currentY + 3,
+    head: [['N°', 'Réf.', 'Participant', 'Téléphone', 'Tarif', 'Payé', 'Reste', 'Statut']],
+    body: partRows,
+    theme: 'grid',
+    styles: {
+      font: 'helvetica',
+      fontSize: 7.5,
+      cellPadding: 2,
+      textColor: [30, 41, 59],
+      lineColor: [203, 213, 225],
+      lineWidth: 0.1,
+    },
+    headStyles: {
+      fillColor: [79, 70, 229],
+      textColor: [255, 255, 255],
+      fontStyle: 'bold',
+    },
+    columnStyles: {
+      0: { cellWidth: 9, halign: 'center' },
+      1: { cellWidth: 27 },
+      2: { cellWidth: 42, fontStyle: 'bold' },
+      3: { cellWidth: 25 },
+      4: { cellWidth: 20, halign: 'right' },
+      5: { cellWidth: 20, halign: 'right' },
+      6: { cellWidth: 20, halign: 'right' },
+      7: { cellWidth: 19, halign: 'center' },
+    },
+    margin: { left: 14, right: 14, bottom: 20 },
+  });
+
+  const sigY = Math.min(pageHeight - 24, ((doc as any).lastAutoTable?.finalY || currentY + 30) + 10);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  doc.setTextColor(51, 65, 85);
+  doc.text(`Édité par : ${agentName || 'Direction Cabinet MANI'}`, 14, sigY);
+  doc.text('Visa Direction & Formateur : _______________________', pageWidth - 95, sigY);
+
+  applyPageFooters(doc);
+  const filename = generateUniqueDocumentFileName('fiche_formation', `${formation.code}_${formation.title}`);
+  doc.save(filename);
+};
+
+// ============================================================================
+// ATTESTATION DE FORMATION OFFICIELLE (PDF PAYSAGE A4)
+// ============================================================================
+export const downloadFormationCertificatePDF = async (params: {
+  formation: Formation;
+  enrollment: FormationEnrollment;
+  campusName?: string;
+}) => {
+  const { formation, enrollment, campusName } = params;
+  const doc = new jsPDF({
+    orientation: 'landscape',
+    unit: 'mm',
+    format: 'a4',
+  });
+
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const logoDataUrl = await getLogoDataUrl();
+
+  // Cadre officiel double bordure
+  doc.setDrawColor(30, 27, 75);
+  doc.setLineWidth(1.2);
+  doc.rect(10, 10, pageWidth - 20, pageHeight - 20);
+  doc.setDrawColor(99, 102, 241);
+  doc.setLineWidth(0.4);
+  doc.rect(13, 13, pageWidth - 26, pageHeight - 26);
+
+  if (logoDataUrl) {
+    try {
+      doc.addImage(logoDataUrl, 'PNG', pageWidth / 2 - 11, 20, 22, 22);
+    } catch {
+      // ignore
+    }
+  }
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.setTextColor(79, 70, 229);
+  doc.text(CAB_APPUIS_INFO.name.toUpperCase(), pageWidth / 2, 48, { align: 'center' });
+
+  doc.setFontSize(8);
+  doc.setFont('helvetica', 'normal');
+  doc.setTextColor(100, 116, 139);
+  doc.text(
+    `${CAB_APPUIS_INFO.subtitle} · ${campusName || 'Niamey, Niger'}`,
+    pageWidth / 2,
+    53.5,
+    { align: 'center' }
+  );
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(22);
+  doc.setTextColor(30, 27, 75);
+  doc.text('ATTESTATION DE FORMATION', pageWidth / 2, 70, { align: 'center' });
+
+  doc.setDrawColor(16, 185, 129);
+  doc.setLineWidth(0.8);
+  doc.line(pageWidth / 2 - 45, 74, pageWidth / 2 + 45, 74);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(11);
+  doc.setTextColor(51, 65, 85);
+  doc.text('La Direction Générale du Cabinet MANI atteste que :', pageWidth / 2, 87, {
+    align: 'center',
+  });
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(20);
+  doc.setTextColor(15, 23, 42);
+  doc.text(enrollment.participantName.toUpperCase(), pageWidth / 2, 100, {
+    align: 'center',
+  });
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(11);
+  doc.setTextColor(51, 65, 85);
+  doc.text(
+    'a suivi avec succès et assiduité la formation spécialisée intitulée :',
+    pageWidth / 2,
+    112,
+    { align: 'center' }
+  );
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(15);
+  doc.setTextColor(79, 70, 229);
+  doc.text(`« ${formation.title} »`, pageWidth / 2, 123, {
+    align: 'center',
+    maxWidth: pageWidth - 60,
+  });
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(10);
+  doc.setTextColor(71, 85, 105);
+  doc.text(
+    `Code : ${formation.code}  ·  Catégorie : ${formation.category}  ·  Volume horaire : ${formation.durationHours} heures  ·  Format : ${formation.format}`,
+    pageWidth / 2,
+    134,
+    { align: 'center' }
+  );
+  doc.text(
+    `Organisée du ${formatISODateToFrench(formation.startDate)} au ${formatISODateToFrench(formation.endDate)} sous la direction pédagogique de ${formation.instructorName}.`,
+    pageWidth / 2,
+    141,
+    { align: 'center' }
+  );
+
+  const certRef = enrollment.certificateNumber || `ATT-${formation.code}`;
+  const todayStr = new Date().toLocaleDateString('fr-FR', {
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+  });
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.setTextColor(30, 41, 59);
+  doc.text(`Réf. Attestation : ${certRef}`, 26, pageHeight - 36);
+  doc.text(`Fait à Niamey, le ${todayStr}`, pageWidth - 26, pageHeight - 36, { align: 'right' });
+
+  doc.text(`Le Formateur (${formation.instructorName})`, 26, pageHeight - 25);
+  doc.text('La Direction Cabinet MANI (Cachet & Signature)', pageWidth - 26, pageHeight - 25, {
+    align: 'right',
+  });
+
+  const filename = generateUniqueDocumentFileName('attestation_formation', `${formation.code}_${enrollment.participantName}`);
+  doc.save(filename);
+};
+
+
 
 

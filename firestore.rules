@@ -89,6 +89,94 @@ service cloud.firestore {
         && (!('reason' in request.resource.data) || request.resource.data.reason == null || (request.resource.data.reason is string && request.resource.data.reason.size() <= 500));
     }
 
+    match /pedagogicalFollowUps/{followUpId} {
+      allow read, delete: if isValidId(followUpId);
+      allow create, update: if isValidId(followUpId)
+        && request.resource.data.keys().hasAll([
+          'id', 'studentId', 'studentName', 'studentLevel', 'subject',
+          'periodLabel', 'dateISO', 'dateFr', 'followUpType', 'masteryLevel',
+          'parentNotified', 'observations', 'createdAt', 'updatedAt',
+          'agentId', 'agentName', 'agentRole'
+        ])
+        && request.resource.data.id is string && request.resource.data.id.size() <= 128
+        && request.resource.data.studentId is string && request.resource.data.studentId.size() <= 128
+        && request.resource.data.studentName is string && request.resource.data.studentName.size() <= 150
+        && request.resource.data.studentLevel is string && request.resource.data.studentLevel.size() <= 100
+        && request.resource.data.subject is string && request.resource.data.subject.size() <= 150
+        && request.resource.data.periodLabel is string && request.resource.data.periodLabel.size() <= 100
+        && request.resource.data.dateISO is string && request.resource.data.dateISO.size() <= 20
+        && request.resource.data.dateFr is string && request.resource.data.dateFr.size() <= 20
+        && request.resource.data.followUpType in ['Évaluation', 'Bilan Pédagogique', 'Suivi Comportement', 'Alerte Difficulté', 'Entretien Parent']
+        && request.resource.data.masteryLevel in ['Acquis', "En cours d'acquisition", 'À consolider', 'Fragile']
+        && request.resource.data.parentNotified is bool
+        && request.resource.data.observations is string && request.resource.data.observations.size() <= 1000
+        && (!('score' in request.resource.data) || request.resource.data.score == null || (request.resource.data.score is number && request.resource.data.score >= 0 && request.resource.data.score <= 20))
+        && (!('maxScore' in request.resource.data) || request.resource.data.maxScore == null || (request.resource.data.maxScore is number && request.resource.data.maxScore > 0 && request.resource.data.maxScore <= 100))
+        && (!('participationLevel' in request.resource.data) || request.resource.data.participationLevel == null || request.resource.data.participationLevel in ['Excellente', 'Active', 'Moyenne', 'Passive'])
+        && (!('homeworkCompletion' in request.resource.data) || request.resource.data.homeworkCompletion == null || request.resource.data.homeworkCompletion in ['Régulier', 'Partiel', 'Non fait'])
+        && (!('strengths' in request.resource.data) || request.resource.data.strengths == null || (request.resource.data.strengths is string && request.resource.data.strengths.size() <= 500))
+        && (!('areasToImprove' in request.resource.data) || request.resource.data.areasToImprove == null || (request.resource.data.areasToImprove is string && request.resource.data.areasToImprove.size() <= 500))
+        && (!('actionPlan' in request.resource.data) || request.resource.data.actionPlan == null || (request.resource.data.actionPlan is string && request.resource.data.actionPlan.size() <= 500));
+    }
+
+    match /formations/{formationId} {
+      allow read, delete: if isValidId(formationId);
+      allow create, update: if isValidId(formationId)
+        && request.resource.data.keys().hasAll([
+          'id', 'code', 'title', 'category', 'targetAudience', 'level',
+          'format', 'startDate', 'endDate', 'durationHours', 'fee',
+          'maxCapacity', 'instructorName', 'certificateDelivered',
+          'status', 'createdAt', 'updatedAt', 'agentId', 'agentName', 'agentRole'
+        ])
+        && request.resource.data.id is string && request.resource.data.id.size() <= 128
+        && request.resource.data.code is string && request.resource.data.code.size() > 0 && request.resource.data.code.size() <= 60
+        && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 200
+        && request.resource.data.category is string && request.resource.data.category.size() <= 120
+        && request.resource.data.targetAudience is string && request.resource.data.targetAudience.size() <= 150
+        && request.resource.data.level is string && request.resource.data.level.size() <= 100
+        && request.resource.data.format in ['Présentiel', 'En ligne', 'Hybride']
+        && request.resource.data.startDate is string && request.resource.data.startDate.size() <= 20
+        && request.resource.data.endDate is string && request.resource.data.endDate.size() <= 20
+        && request.resource.data.durationHours is number && request.resource.data.durationHours > 0 && request.resource.data.durationHours <= 2000
+        && request.resource.data.fee is number && request.resource.data.fee >= 0
+        && (!('registrationFee' in request.resource.data) || request.resource.data.registrationFee == null || (request.resource.data.registrationFee is number && request.resource.data.registrationFee >= 0))
+        && request.resource.data.maxCapacity is number && request.resource.data.maxCapacity >= 1 && request.resource.data.maxCapacity <= 5000
+        && request.resource.data.instructorName is string && request.resource.data.instructorName.size() > 0 && request.resource.data.instructorName.size() <= 150
+        && request.resource.data.certificateDelivered is bool
+        && request.resource.data.status in ['Planifiée', 'Inscriptions ouvertes', 'En cours', 'Terminée', 'Annulée']
+        && (!('description' in request.resource.data) || request.resource.data.description == null || (request.resource.data.description is string && request.resource.data.description.size() <= 1000))
+        && (!('objectives' in request.resource.data) || request.resource.data.objectives == null || (request.resource.data.objectives is string && request.resource.data.objectives.size() <= 1000))
+        && (!('syllabus' in request.resource.data) || request.resource.data.syllabus == null || (request.resource.data.syllabus is string && request.resource.data.syllabus.size() <= 1500))
+        && (!('prerequisites' in request.resource.data) || request.resource.data.prerequisites == null || (request.resource.data.prerequisites is string && request.resource.data.prerequisites.size() <= 500))
+        && (!('materialsIncluded' in request.resource.data) || request.resource.data.materialsIncluded == null || (request.resource.data.materialsIncluded is string && request.resource.data.materialsIncluded.size() <= 500))
+        && (!('notes' in request.resource.data) || request.resource.data.notes == null || (request.resource.data.notes is string && request.resource.data.notes.size() <= 500));
+    }
+
+    match /formationEnrollments/{enrollmentId} {
+      allow read, delete: if isValidId(enrollmentId);
+      allow create, update: if isValidId(enrollmentId)
+        && request.resource.data.keys().hasAll([
+          'id', 'enrollmentNumber', 'formationId', 'formationCode',
+          'formationTitle', 'participantName', 'participantPhone',
+          'agreedFee', 'paidAmount', 'paymentStatus', 'status',
+          'enrolledAt', 'createdAt', 'updatedAt', 'agentId', 'agentName', 'agentRole'
+        ])
+        && request.resource.data.id is string && request.resource.data.id.size() <= 128
+        && request.resource.data.enrollmentNumber is string && request.resource.data.enrollmentNumber.size() <= 100
+        && request.resource.data.formationId is string && request.resource.data.formationId.size() <= 128
+        && request.resource.data.formationCode is string && request.resource.data.formationCode.size() <= 60
+        && request.resource.data.formationTitle is string && request.resource.data.formationTitle.size() <= 200
+        && request.resource.data.participantName is string && request.resource.data.participantName.size() > 0 && request.resource.data.participantName.size() <= 150
+        && request.resource.data.participantPhone is string && request.resource.data.participantPhone.size() <= 50
+        && request.resource.data.agreedFee is number && request.resource.data.agreedFee >= 0
+        && (!('discountAmount' in request.resource.data) || request.resource.data.discountAmount == null || (request.resource.data.discountAmount is number && request.resource.data.discountAmount >= 0))
+        && request.resource.data.paidAmount is number && request.resource.data.paidAmount >= 0
+        && request.resource.data.paymentStatus in ['Payé', 'Partiel', 'En attente']
+        && request.resource.data.status in ['Inscrit', 'Confirmé', 'Certifié', 'Abandon']
+        && request.resource.data.enrolledAt is string && request.resource.data.enrolledAt.size() <= 20
+        && (!('notes' in request.resource.data) || request.resource.data.notes == null || (request.resource.data.notes is string && request.resource.data.notes.size() <= 500));
+    }
+
     match /test/{testId} {
       allow read, write: if true;
     }

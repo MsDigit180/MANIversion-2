@@ -29,6 +29,7 @@ import {
   Sparkles,
   Layers,
   UserPlus,
+  BookOpenCheck,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { Student } from '../../types';
@@ -93,6 +94,7 @@ export const InscriptionsTab: React.FC = () => {
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
   const [isAllGroupsModalOpen, setIsAllGroupsModalOpen] = useState(false);
   const [selectedStudentForDetail, setSelectedStudentForDetail] = useState<Student | null>(null);
+  const [detailInitialSubTab, setDetailInitialSubTab] = useState<'tutors' | 'pedagogy'>('tutors');
 
   // Groups and promotions
   const safeStudents = students || [];
@@ -803,7 +805,10 @@ export const InscriptionsTab: React.FC = () => {
                           </div>
                           <div>
                             <button
-                              onClick={() => setSelectedStudentForDetail(stu)}
+                              onClick={() => {
+                                setDetailInitialSubTab('tutors');
+                                setSelectedStudentForDetail(stu);
+                              }}
                               className="font-bold text-xs text-slate-900 dark:text-slate-100 hover:text-indigo-600 dark:hover:text-indigo-400 text-left transition-colors flex items-center gap-1 cursor-pointer"
                             >
                               <span>{stu.fullName || 'Sans nom'}</span>
@@ -1032,12 +1037,28 @@ export const InscriptionsTab: React.FC = () => {
                         <div className="flex items-center justify-end gap-1.5">
                           {/* Profile Button */}
                           <button
-                            onClick={() => setSelectedStudentForDetail(stu)}
+                            onClick={() => {
+                              setDetailInitialSubTab('tutors');
+                              setSelectedStudentForDetail(stu);
+                            }}
                             title="Voir le profil 360° et liaisons de l'élève"
                             className="flex h-7 items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-750 px-2 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
                           >
                             <Eye className="h-3 w-3" />
                             <span className="hidden xl:inline">Profil</span>
+                          </button>
+
+                          {/* Suivi Pédagogique Button */}
+                          <button
+                            onClick={() => {
+                              setDetailInitialSubTab('pedagogy');
+                              setSelectedStudentForDetail(stu);
+                            }}
+                            title="Ouvrir le suivi pédagogique individuel de l'élève"
+                            className="flex h-7 items-center gap-1 rounded-lg border border-sky-200 dark:border-sky-500/30 bg-sky-50 dark:bg-sky-500/10 px-2 text-[11px] font-medium text-sky-700 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-500/20 transition-colors cursor-pointer"
+                          >
+                            <BookOpenCheck className="h-3 w-3" />
+                            <span className="hidden xl:inline">Suivi</span>
                           </button>
 
                           {/* Edit Button */}
@@ -1177,6 +1198,7 @@ export const InscriptionsTab: React.FC = () => {
         isOpen={!!selectedStudentForDetail}
         onClose={() => setSelectedStudentForDetail(null)}
         student={selectedStudentForDetail}
+        initialSubTab={detailInitialSubTab}
       />
 
       {/* Group Detail Modal */}
