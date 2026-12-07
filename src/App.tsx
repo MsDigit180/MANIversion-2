@@ -58,6 +58,8 @@ import {
   Printer,
   AlertTriangle,
   ClipboardCheck,
+  Archive,
+  X,
 } from 'lucide-react';
 import { TabKey } from './types';
 import { downloadDailyDashboardReportPDF } from './utils/pdfExportUtils';
@@ -120,6 +122,8 @@ const DashboardContent: React.FC = () => {
     setCurrentTab,
     campus,
     timePeriod,
+    selectedYear,
+    setSelectedYear,
     isAuthenticated,
     isLoading,
     theme,
@@ -214,21 +218,25 @@ const DashboardContent: React.FC = () => {
   }
 
   const getPeriodLabel = () => {
+    const yearSuffix = selectedYear !== 'all' ? ` (${selectedYear})` : '';
     switch (timePeriod) {
       case 'today':
-        return 'Aujourd\'hui';
+        return "Aujourd'hui";
       case 'week':
         return 'Cette Semaine';
       case 'month': {
         const now = new Date();
         const mName = now.toLocaleString('fr-FR', { month: 'long' });
         const capitalized = mName.charAt(0).toUpperCase() + mName.slice(1);
-        return `Mois de ${capitalized} ${now.getFullYear()}`;
+        const y = selectedYear !== 'all' ? selectedYear : now.getFullYear();
+        return `Mois de ${capitalized} ${y}`;
       }
       case 'term':
-        return '2ème Trimestre';
+        return `2ème Trimestre${yearSuffix}`;
+      case 'year':
+        return selectedYear !== 'all' ? `Archive Année ${selectedYear}` : 'Toutes les années';
       default:
-        return 'Année 2025-2026';
+        return selectedYear !== 'all' ? `Année ${selectedYear}` : 'Toutes les années';
     }
   };
 
@@ -313,7 +321,11 @@ const DashboardContent: React.FC = () => {
                     </button>
                   </>
                 )}
-                <span className="rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3 py-1 font-mono text-[11px] text-slate-700 dark:text-slate-300 shadow-sm">
+                <span className={`rounded-xl border px-3 py-1 font-mono text-[11px] shadow-sm ${
+                  selectedYear !== 'all'
+                    ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300 font-bold'
+                    : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                }`}>
                   {getPeriodLabel()}
                 </span>
                 <span className="hidden md:inline text-slate-300 dark:text-slate-600">·</span>
@@ -323,6 +335,25 @@ const DashboardContent: React.FC = () => {
                 </span>
               </div>
             </div>
+
+            {selectedYear !== 'all' && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-2xl border border-amber-300/80 dark:border-amber-700/60 bg-amber-50/80 dark:bg-amber-950/30 px-4 py-2.5 text-xs shadow-xs">
+                <div className="flex items-center gap-2 text-amber-900 dark:text-amber-200">
+                  <Archive className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                  <span>
+                    <strong>Mode Archives {selectedYear}</strong> — Les données financières (caisse, dépenses, factures) et pédagogiques (élèves, suivis, séances) sont filtrées sur l&apos;année <strong>{selectedYear}</strong>.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedYear('all')}
+                  className="inline-flex items-center gap-1 self-start sm:self-auto rounded-lg border border-amber-400/70 dark:border-amber-600 bg-white dark:bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-amber-800 dark:text-amber-200 hover:bg-amber-100/70 dark:hover:bg-amber-900/40 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <X className="h-3 w-3" />
+                  <span>Toutes les années</span>
+                </button>
+              </div>
+            )}
 
             {/* TAB: DASHBOARD VIEW */}
             {currentTab === 'dashboard' && (

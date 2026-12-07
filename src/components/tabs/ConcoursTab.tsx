@@ -30,9 +30,10 @@ import {
 import { useApp } from '../../context/AppContext';
 import { ExamApplication } from '../../types';
 import { CAB_APPUIS_LOGO, CAB_APPUIS_INFO } from '../../assets/logo';
+import { matchesExamYear } from '../../utils/yearArchiveUtils';
 
 export const ConcoursTab: React.FC = () => {
-  const { exams, setIsNewExamModalOpen, updateExam, deleteExam, showToast, currentUser } = useApp();
+  const { exams, setIsNewExamModalOpen, updateExam, deleteExam, showToast, currentUser, selectedYear } = useApp();
 
   const [genderFilter, setGenderFilter] = useState<'all' | 'Masculin (M)' | 'Féminin (F)'>('all');
   const [examTypeFilter, setExamTypeFilter] = useState<string>('all');
@@ -49,7 +50,13 @@ export const ConcoursTab: React.FC = () => {
   // Selected candidate for Delete Confirmation
   const [examToDelete, setExamToDelete] = useState<ExamApplication | null>(null);
 
-  const safeExams = exams || [];
+  const safeExams = useMemo(
+    () =>
+      selectedYear === 'all'
+        ? exams || []
+        : (exams || []).filter((ex) => matchesExamYear(ex, selectedYear)),
+    [exams, selectedYear]
+  );
 
   const filteredExams = safeExams.filter((ex) => {
     const searchLower = (search || '').toLowerCase();

@@ -72,6 +72,7 @@ import {
   computeStudentPaymentStatus,
   getPaymentSettledAmount,
 } from '../utils/financialUtils';
+import { getAvailableArchiveYears } from '../utils/yearArchiveUtils';
 
 const DEFAULT_ADMIN_USER: Agent = {
   id: 'agent-admin',
@@ -119,6 +120,9 @@ interface AppContextType {
   setCurrentTab: (tab: TabKey) => void;
   timePeriod: TimePeriod;
   setTimePeriod: (p: TimePeriod) => void;
+  selectedYear: string;
+  setSelectedYear: (year: string) => void;
+  availableArchiveYears: string[];
   campus: string;
   setCampus: (c: string) => void;
   searchQuery: string;
@@ -588,9 +592,56 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Navigation & Filters
   const [currentTab, setCurrentTab] = useState<TabKey>('dashboard');
   const [supervisionViewMode, setSupervisionViewMode] = useState<'day' | 'week' | 'catchups'>('day');
-  const [timePeriod, setTimePeriod] = useState<TimePeriod>('month');
+  const [timePeriod, setTimePeriodState] = useState<TimePeriod>('month');
+  const [selectedYear, setSelectedYearState] = useState<string>('all');
   const [campus, setCampus] = useState<string>('Site Niamey 2000 (Siège Principal)');
   const [searchQuery, setSearchQuery] = useState<string>('');
+
+  const availableArchiveYears = useMemo(
+    () =>
+      getAvailableArchiveYears({
+        students,
+        payments,
+        expenses,
+        salaryPayments,
+        cashLoans,
+        exams,
+        pedagogicalFollowUps,
+        sessionSupervisions,
+        formations,
+        supplySales,
+      }),
+    [
+      students,
+      payments,
+      expenses,
+      salaryPayments,
+      cashLoans,
+      exams,
+      pedagogicalFollowUps,
+      sessionSupervisions,
+      formations,
+      supplySales,
+    ]
+  );
+
+  const setTimePeriod = (nextPeriod: TimePeriod) => {
+    setTimePeriodState(nextPeriod);
+    if (nextPeriod === 'today' || nextPeriod === 'week') {
+      setSelectedYearState('all');
+    } else if (nextPeriod === 'year' && selectedYear === 'all') {
+      setSelectedYearState(String(new Date().getFullYear()));
+    }
+  };
+
+  const setSelectedYear = (nextYear: string) => {
+    setSelectedYearState(nextYear);
+    if (nextYear !== 'all') {
+      setTimePeriodState('year');
+    } else if (timePeriod === 'year') {
+      setTimePeriodState('month');
+    }
+  };
 
   // Network & Sync State
   const [networkStatus, setNetworkStatus] = useState<NetworkStatus>('online');
@@ -4958,6 +5009,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setCurrentTab,
         timePeriod,
         setTimePeriod,
+        selectedYear,
+        setSelectedYear,
+        availableArchiveYears,
         campus,
         setCampus,
         searchQuery,

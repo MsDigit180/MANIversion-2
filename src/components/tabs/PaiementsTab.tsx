@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   CreditCard,
   Plus,
@@ -30,7 +30,12 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { PaymentReceipt, MonthlyInvoice, Student } from '../../types';
-import { formatReceiptPaymentDate, formatYYYYMMToFrench, parseFlexibleDate } from '../../utils/dateUtils';
+import {
+  formatReceiptPaymentDate,
+  formatYYYYMMToFrench,
+  FRENCH_MONTH_LIST,
+  parseFlexibleDate,
+} from '../../utils/dateUtils';
 import {
   generateMonthlyInvoices,
   generateWhatsAppInvoiceMessage,
@@ -55,6 +60,7 @@ import {
   getPaymentCoveredMonthSortKey,
   formatPaymentCoveredMonthLabel,
 } from '../../utils/financialUtils';
+import { matchesPaymentYear, matchesStudentYear } from '../../utils/yearArchiveUtils';
 import { MonthlyCollectionsChart } from '../payments/MonthlyCollectionsChart';
 
 type PaymentSortKey =
@@ -77,6 +83,7 @@ export const PaiementsTab: React.FC = () => {
     deletePayment,
     showToast,
     campus,
+    selectedYear,
   } = useApp();
 
   const [paymentToDelete, setPaymentToDelete] = useState<PaymentReceipt | null>(null);
@@ -89,6 +96,7 @@ export const PaiementsTab: React.FC = () => {
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [methodFilter, setMethodFilter] = useState<string>('all');
   const [monthFilter, setMonthFilter] = useState<string>('all');
+  const [coveredYear, setCoveredYear] = useState<string>(() => String(new Date().getFullYear()));
   const [coveredMonthFilter, setCoveredMonthFilter] = useState<string>('all');
   const [sortBy, setSortBy] = useState<PaymentSortKey>('paymentDate_desc');
   const [search, setSearch] = useState<string>('');
@@ -110,18 +118,103 @@ export const PaiementsTab: React.FC = () => {
   const [isBatchPrintModalOpen, setIsBatchPrintModalOpen] = useState<boolean>(false);
   const [copiedInvoiceId, setCopiedInvoiceId] = useState<string | null>(null);
 
-  const safePayments = payments || [];
-  const safeStudents = students || [];
+  const safePayments = useMemo(
+    () =>
+      selectedYear === 'all'
+        ? payments || []
+        : (payments || []).filter((p) => matchesPaymentYear(p, selectedYear)),
+    [payments, selectedYear]
+  );
+  const safeStudents = useMemo(
+    () =>
+      selectedYear === 'all'
+        ? students || []
+        : (students || []).filter((s) => matchesStudentYear(s, selectedYear)),
+    [students, selectedYear]
+  );
 
-  // Distinct covered months present across all payments for quick filtering
-  const availableCoveredMonths = useMemo(() => {
-    const keys = new Set<string>();
+  useEffect(() => {
+    if (selectedYear === 'all') return;
+    setCoveredYear(selectedYear);
+    setCoveredMonthFilter((prev) => {
+      if (/^\d{4}-\d{2}$/.test(prev)) {
+        return `${selectedYear}-${prev.slice(5, 7)}`;
+      }
+      if (prev.startsWith('__year__')) {
+        return `__year__${selectedYear}`;
+      }
+      return prev;
+    });
+    setInvoiceMonth((prev) => {
+      const mm = prev.slice(5, 7) || '12';
+      return `${selectedYear}-${mm}`;
+    });
+  }, [selectedYear]);
+
+  // Statistiques par mois réglé et années disponibles pour le filtre complet des 12 mois de l'année
+  const coveredMonthStats = useMemo(() => {
+    const currentYearNum = new Date().getFullYear();
+    const yearSet = new Set<string>([
+      String(currentYearNum - 1),
+      String(currentYearNum),
+      String(currentYearNum + 1),
+    ]);
+    const byYearMonth = new Map<string, number>();
+    const byMonthOnly = new Map<string, number>();
+    const byYearOnly = new Map<string, number>();
+    let noneCount = 0;
+
     safePayments.forEach((pay) => {
       const k = getPaymentCoveredMonthKey(pay);
-      if (k) keys.add(k);
+      if (!k) {
+        noneCount += 1;
+        return;
+      }
+      const [yr, mm] = k.split('-');
+      if (yr) {
+        yearSet.add(yr);
+        byYearOnly.set(yr, (byYearOnly.get(yr) || 0) + 1);
+      }
+      if (mm) {
+        byMonthOnly.set(mm, (byMonthOnly.get(mm) || 0) + 1);
+      }
+      byYearMonth.set(k, (byYearMonth.get(k) || 0) + 1);
     });
-    return Array.from(keys).sort((a, b) => b.localeCompare(a));
+
+    const years = Array.from(yearSet).sort((a, b) => b.localeCompare(a));
+    return { years, byYearMonth, byMonthOnly, byYearOnly, noneCount };
   }, [safePayments]);
+
+  const handleCoveredYearChange = (nextYear: string) => {
+    setCoveredYear(nextYear);
+    if (nextYear === 'all') {
+      if (/^\d{4}-\d{2}$/.test(coveredMonthFilter)) {
+        setCoveredMonthFilter(`__month__${coveredMonthFilter.slice(5, 7)}`);
+      } else if (coveredMonthFilter.startsWith('__year__')) {
+        setCoveredMonthFilter('all');
+      }
+    } else {
+      if (/^\d{4}-\d{2}$/.test(coveredMonthFilter)) {
+        setCoveredMonthFilter(`${nextYear}-${coveredMonthFilter.slice(5, 7)}`);
+      } else if (coveredMonthFilter.startsWith('__month__')) {
+        const mm = coveredMonthFilter.slice('__month__'.length);
+        setCoveredMonthFilter(`${nextYear}-${mm}`);
+      } else if (coveredMonthFilter.startsWith('__year__')) {
+        setCoveredMonthFilter(`__year__${nextYear}`);
+      }
+    }
+  };
+
+  const handleToggleCoveredMonthBadge = (coveredKey: string) => {
+    if (coveredMonthFilter === coveredKey) {
+      setCoveredMonthFilter('all');
+      return;
+    }
+    if (/^\d{4}-\d{2}$/.test(coveredKey)) {
+      setCoveredYear(coveredKey.slice(0, 4));
+    }
+    setCoveredMonthFilter(coveredKey);
+  };
 
   // Filtered & Sorted Payments (Journal de Caisse)
   const filteredPayments = useMemo(() => {
@@ -140,9 +233,19 @@ export const PaiementsTab: React.FC = () => {
         coveredLabel.includes(searchLower);
       const matchesCategory = categoryFilter === 'all' || pay.category === categoryFilter;
       const matchesMethod = methodFilter === 'all' || methodSafe.includes(methodFilter);
-      const matchesCoveredMonth =
-        coveredMonthFilter === 'all' ||
-        (coveredMonthFilter === '__none__' ? !coveredKey : coveredKey === coveredMonthFilter);
+      const matchesCoveredMonth = (() => {
+        if (coveredMonthFilter === 'all') return true;
+        if (coveredMonthFilter === '__none__') return !coveredKey;
+        if (coveredMonthFilter.startsWith('__month__')) {
+          const mm = coveredMonthFilter.slice('__month__'.length);
+          return Boolean(coveredKey && coveredKey.endsWith(`-${mm}`));
+        }
+        if (coveredMonthFilter.startsWith('__year__')) {
+          const yyyy = coveredMonthFilter.slice('__year__'.length);
+          return Boolean(coveredKey && coveredKey.startsWith(`${yyyy}-`));
+        }
+        return coveredKey === coveredMonthFilter;
+      })();
       const matchesMonth =
         monthFilter === 'all' || (() => {
           const frenchMonth = formatYYYYMMToFrench(monthFilter);
@@ -345,6 +448,7 @@ export const PaiementsTab: React.FC = () => {
       categoryFilter,
       methodFilter,
       monthFilter,
+      coveredMonthFilter,
       searchQuery: search,
     });
     exportPaymentsToCSV(filteredPayments, titleInfo.title);
@@ -356,6 +460,7 @@ export const PaiementsTab: React.FC = () => {
       categoryFilter,
       methodFilter,
       monthFilter,
+      coveredMonthFilter,
       searchQuery: search,
     });
     downloadPaymentListPDF(filteredPayments, titleInfo.title, titleInfo.subtitle, campus);
@@ -524,12 +629,13 @@ export const PaiementsTab: React.FC = () => {
             </div>
           </div>
 
-          {/* 6-Month Monthly Collections Line Chart */}
+          {/* 6-Month / 12-Month Monthly Collections Line Chart */}
           <MonthlyCollectionsChart
             payments={safePayments}
             selectedMonthFilter={monthFilter}
             onSelectMonthFilter={setMonthFilter}
             onAddPayment={() => setIsNewPaymentModalOpen(true)}
+            selectedYear={selectedYear}
           />
 
           {/* Action and Filter Header */}
@@ -571,20 +677,93 @@ export const PaiementsTab: React.FC = () => {
                 <option value="Nita">Nita Transfert d'argent</option>
               </select>
 
-              <select
-                value={coveredMonthFilter}
-                onChange={(e) => setCoveredMonthFilter(e.target.value)}
-                className="rounded-xl border border-emerald-300 dark:border-emerald-700/70 bg-emerald-50/60 dark:bg-emerald-950/30 px-3 py-2 text-xs font-semibold text-emerald-800 dark:text-emerald-300 focus:outline-none cursor-pointer"
-                title="Filtrer selon le mois réglé par l'élève"
-              >
-                <option value="all">Tous les mois réglés</option>
-                {availableCoveredMonths.map((mKey) => (
-                  <option key={mKey} value={mKey}>
-                    Mois réglé : {formatYYYYMMToFrench(mKey)}
+              <div className="flex items-center gap-1.5 rounded-xl border border-emerald-300 dark:border-emerald-700/70 bg-emerald-50/60 dark:bg-emerald-950/30 px-3 py-1.5">
+                <Calendar className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <span className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 whitespace-nowrap">
+                  Mois réglé :
+                </span>
+                <select
+                  value={coveredMonthFilter}
+                  onChange={(e) => setCoveredMonthFilter(e.target.value)}
+                  className="bg-transparent text-xs font-bold text-emerald-800 dark:text-emerald-200 focus:outline-none cursor-pointer"
+                  title="Filtrer selon le mois réglé par l'élève (tous les mois de l'année)"
+                >
+                  <option value="all" className="bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200">
+                    Tous les mois
                   </option>
-                ))}
-                <option value="__none__">Frais ponctuels / Admission</option>
-              </select>
+                  {coveredYear === 'all' ? (
+                    FRENCH_MONTH_LIST.map((m) => {
+                      const count = coveredMonthStats.byMonthOnly.get(m.num) || 0;
+                      return (
+                        <option
+                          key={m.num}
+                          value={`__month__${m.num}`}
+                          className="bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200"
+                        >
+                          {m.label} (toutes années){count > 0 ? ` (${count})` : ''}
+                        </option>
+                      );
+                    })
+                  ) : (
+                    <>
+                      {FRENCH_MONTH_LIST.map((m) => {
+                        const key = `${coveredYear}-${m.num}`;
+                        const count = coveredMonthStats.byYearMonth.get(key) || 0;
+                        return (
+                          <option
+                            key={key}
+                            value={key}
+                            className="bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200"
+                          >
+                            {m.label} {coveredYear}
+                            {count > 0 ? ` (${count})` : ''}
+                          </option>
+                        );
+                      })}
+                      <option
+                        value={`__year__${coveredYear}`}
+                        className="bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-semibold"
+                      >
+                        Toute l'année {coveredYear}
+                        {(coveredMonthStats.byYearOnly.get(coveredYear) || 0) > 0
+                          ? ` (${coveredMonthStats.byYearOnly.get(coveredYear)})`
+                          : ''}
+                      </option>
+                    </>
+                  )}
+                  <option
+                    value="__none__"
+                    className="bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200"
+                  >
+                    Frais ponctuels / Admission
+                    {coveredMonthStats.noneCount > 0 ? ` (${coveredMonthStats.noneCount})` : ''}
+                  </option>
+                </select>
+
+                <select
+                  value={coveredYear}
+                  onChange={(e) => handleCoveredYearChange(e.target.value)}
+                  className="rounded-lg border border-emerald-300/80 dark:border-emerald-700/80 bg-white/80 dark:bg-slate-800 px-1.5 py-0.5 text-[11px] font-bold text-emerald-800 dark:text-emerald-300 focus:outline-none cursor-pointer"
+                  title="Choisir l'année pour le filtre des mois réglés"
+                >
+                  {coveredMonthStats.years.map((yr) => (
+                    <option key={yr} value={yr}>
+                      {yr}
+                    </option>
+                  ))}
+                  <option value="all">Toutes</option>
+                </select>
+
+                {coveredMonthFilter !== 'all' && (
+                  <button
+                    type="button"
+                    onClick={() => setCoveredMonthFilter('all')}
+                    className="text-[10px] text-emerald-700/80 dark:text-emerald-300/80 hover:text-emerald-950 dark:hover:text-white ml-0.5 underline cursor-pointer"
+                  >
+                    Tous
+                  </button>
+                )}
+              </div>
 
               <div className="flex items-center gap-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-750 px-3 py-1.5">
                 <ArrowUpDown className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
@@ -809,9 +988,7 @@ export const PaiementsTab: React.FC = () => {
                           {coveredKey ? (
                             <button
                               type="button"
-                              onClick={() =>
-                                setCoveredMonthFilter(coveredMonthFilter === coveredKey ? 'all' : coveredKey)
-                              }
+                              onClick={() => handleToggleCoveredMonthBadge(coveredKey)}
                               className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-bold border transition-colors cursor-pointer ${
                                 coveredMonthFilter === coveredKey
                                   ? 'bg-indigo-600 text-white border-indigo-600'
@@ -1272,6 +1449,7 @@ export const PaiementsTab: React.FC = () => {
         categoryFilter={categoryFilter}
         methodFilter={methodFilter}
         monthFilter={monthFilter}
+        coveredMonthFilter={coveredMonthFilter}
         searchQuery={search}
       />
 

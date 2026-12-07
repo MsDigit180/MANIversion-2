@@ -4,21 +4,31 @@ import { useApp } from '../../context/AppContext';
 import { Formation } from '../../types';
 import { computeFormationsDashboardSummary } from '../../utils/formationUtils';
 import { formatISODateToFrench } from '../../utils/dateUtils';
+import { matchesFormationYear } from '../../utils/yearArchiveUtils';
 import { FormationDetailModal } from '../modals/FormationDetailModal';
 
 export const FormationsSummaryWidget: React.FC = () => {
   const {
     formations,
     formationEnrollments,
+    selectedYear,
     setCurrentTab,
     openFormationModal,
   } = useApp();
 
   const [selectedFormation, setSelectedFormation] = useState<Formation | null>(null);
 
+  const yearFormations = useMemo(
+    () =>
+      selectedYear === 'all'
+        ? formations || []
+        : (formations || []).filter((f) => matchesFormationYear(f, selectedYear)),
+    [formations, selectedYear]
+  );
+
   const summary = useMemo(
-    () => computeFormationsDashboardSummary(formations || [], formationEnrollments || []),
-    [formations, formationEnrollments]
+    () => computeFormationsDashboardSummary(yearFormations, formationEnrollments || []),
+    [yearFormations, formationEnrollments]
   );
 
   const nextUpcoming = summary.upcomingSessions.slice(0, 3);

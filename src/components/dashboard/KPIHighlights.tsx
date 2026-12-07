@@ -51,6 +51,14 @@ import {
   getStudentMonthlyPaymentMap,
   calculateMonthlyRecoverySummary,
 } from '../../utils/financialUtils';
+import {
+  matchesCashLoanYear,
+  matchesExamYear,
+  matchesExpenseYear,
+  matchesPaymentYear,
+  matchesSalaryYear,
+  matchesStudentYear,
+} from '../../utils/yearArchiveUtils';
 
 interface EnrollmentDayPoint {
   dateKey: string;
@@ -475,9 +483,11 @@ function toInputDateKey(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-function getPresetDates(preset: Exclude<DateRangePreset, 'custom'>): { start: string; end: string } {
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+function getPresetDates(
+  preset: Exclude<DateRangePreset, 'custom'>,
+  refDate: Date = new Date()
+): { start: string; end: string } {
+  const today = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate());
   const end = toInputDateKey(today);
 
   if (preset === 'month') {
@@ -502,6 +512,7 @@ export const KPIHighlights: React.FC = () => {
     cashLoans,
     exams,
     inventory,
+    selectedYear,
     setCurrentTab,
     setIsNewStudentModalOpen,
     setIsNewPaymentModalOpen,
@@ -509,16 +520,63 @@ export const KPIHighlights: React.FC = () => {
     showToast,
   } = useApp();
 
-  const safeStudents = students || [];
-  const safePayments = payments || [];
-  const safeExpenses = expenses || [];
-  const safeSalaries = salaryPayments || [];
-  const safeCashLoans = cashLoans || [];
-  const safeExams = exams || [];
+  const safeStudents = useMemo(
+    () =>
+      selectedYear === 'all'
+        ? students || []
+        : (students || []).filter((s) => matchesStudentYear(s, selectedYear)),
+    [students, selectedYear]
+  );
+  const safePayments = useMemo(
+    () =>
+      selectedYear === 'all'
+        ? payments || []
+        : (payments || []).filter((p) => matchesPaymentYear(p, selectedYear)),
+    [payments, selectedYear]
+  );
+  const safeExpenses = useMemo(
+    () =>
+      selectedYear === 'all'
+        ? expenses || []
+        : (expenses || []).filter((e) => matchesExpenseYear(e, selectedYear)),
+    [expenses, selectedYear]
+  );
+  const safeSalaries = useMemo(
+    () =>
+      selectedYear === 'all'
+        ? salaryPayments || []
+        : (salaryPayments || []).filter((s) => matchesSalaryYear(s, selectedYear)),
+    [salaryPayments, selectedYear]
+  );
+  const safeCashLoans = useMemo(
+    () =>
+      selectedYear === 'all'
+        ? cashLoans || []
+        : (cashLoans || []).filter((l) => matchesCashLoanYear(l, selectedYear)),
+    [cashLoans, selectedYear]
+  );
+  const safeExams = useMemo(
+    () =>
+      selectedYear === 'all'
+        ? exams || []
+        : (exams || []).filter((ex) => matchesExamYear(ex, selectedYear)),
+    [exams, selectedYear]
+  );
   const safeInventory = inventory || [];
   const isDark = theme === 'dark';
 
-  const initialDates = useMemo(() => getPresetDates('7d'), []);
+  const referenceNow = useMemo(() => {
+    const now = new Date();
+    if (selectedYear !== 'all' && selectedYear !== String(now.getFullYear())) {
+      const yNum = parseInt(selectedYear, 10);
+      if (Number.isFinite(yNum)) {
+        return new Date(yNum, 11, 31);
+      }
+    }
+    return now;
+  }, [selectedYear]);
+
+  const initialDates = useMemo(() => getPresetDates('7d', referenceNow), [referenceNow]);
   const [rangePreset, setRangePreset] = useState<DateRangePreset>('7d');
   const [startDate, setStartDate] = useState<string>(initialDates.start);
   const [endDate, setEndDate] = useState<string>(initialDates.end);
@@ -546,6 +604,29 @@ export const KPIHighlights: React.FC = () => {
     const startY = m >= 9 ? y : y - 1;
     return `${startY}-${startY + 1}`;
   });
+
+  useEffect(() => {
+    const currentYearStr = String(new Date().getFullYear());
+    if (selectedYear === 'all') {
+      setRecoveryMonth(getCurrentYearMonth());
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = now.getMonth() + 1;
+      const startY = m >= 9 ? y : y - 1;
+      setSeasonalityAcademicYear(`${startY}-${startY + 1}`);
+    } else {
+      setRecoveryMonth(
+        selectedYear === currentYearStr ? getCurrentYearMonth() : `${selectedYear}-12`
+      );
+      const yNum = parseInt(selectedYear, 10);
+      if (Number.isFinite(yNum)) {
+        setSeasonalityAcademicYear(`${yNum}-${yNum + 1}`);
+      }
+    }
+    const nextRange = getPresetDates(rangePreset === 'custom' ? '30d' : rangePreset, referenceNow);
+    setStartDate(nextRange.start);
+    setEndDate(nextRange.end);
+  }, [selectedYear, referenceNow]);
   const [monthlyTarget, setMonthlyTarget] = useState<number>(() => {
     try {
       const saved = localStorage.getItem(MONTHLY_TARGET_STORAGE_KEY);
@@ -579,7 +660,7 @@ export const KPIHighlights: React.FC = () => {
   };
 
   const handleSelectPreset = (preset: Exclude<DateRangePreset, 'custom'>) => {
-    const { start, end } = getPresetDates(preset);
+    const { start, end } = getPresetDates(preset, referenceNow);
     setRangePreset(preset);
     setStartDate(start);
     setEndDate(end);
@@ -1048,7 +1129,7 @@ export const KPIHighlights: React.FC = () => {
       byDateKey.set(key, prev);
     }
 
-    const now = new Date();
+    const now = referenceNow;
     const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
     const series: PaymentComparisonPoint[] = [];
@@ -1118,10 +1199,10 @@ export const KPIHighlights: React.FC = () => {
       deltaAmount,
       variationPercent,
     };
-  }, [safePayments]);
+  }, [safePayments, referenceNow]);
 
   const monthlyPerformance = useMemo(() => {
-    const now = new Date();
+    const now = referenceNow;
     const countsByMonth = new Map<string, { actual: number; activeActual: number }>();
 
     safeStudents.forEach((student) => {
@@ -1178,16 +1259,23 @@ export const KPIHighlights: React.FC = () => {
       overallRate,
       monthsMet,
     };
-  }, [safeStudents, composedHorizon, monthlyTarget]);
+  }, [safeStudents, composedHorizon, monthlyTarget, referenceNow]);
 
   const availableAcademicYears = useMemo(() => {
-    const yearsSet = new Set<string>();
-    const now = new Date();
+    const yearsSet = new Set<string>(['2024-2025', '2025-2026', '2026-2027']);
+    const now = referenceNow;
     const currentY = now.getFullYear();
     const currentM = now.getMonth() + 1;
     const defaultStartY = currentM >= 9 ? currentY : currentY - 1;
     yearsSet.add(`${defaultStartY}-${defaultStartY + 1}`);
     yearsSet.add(`${defaultStartY - 1}-${defaultStartY}`);
+    if (selectedYear !== 'all') {
+      const yNum = parseInt(selectedYear, 10);
+      if (Number.isFinite(yNum)) {
+        yearsSet.add(`${yNum}-${yNum + 1}`);
+        yearsSet.add(`${yNum - 1}-${yNum}`);
+      }
+    }
 
     for (const student of safeStudents) {
       const parsed = parseFlexibleDate(student.enrollmentDate);

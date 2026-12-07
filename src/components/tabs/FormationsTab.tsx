@@ -26,6 +26,7 @@ import {
   getFormationStatusStyle,
 } from '../../utils/formationUtils';
 import { formatISODateToFrench } from '../../utils/dateUtils';
+import { matchesFormationYear } from '../../utils/yearArchiveUtils';
 import { downloadFormationFichePDF } from '../../utils/pdfExportUtils';
 import { FormationDetailModal } from '../modals/FormationDetailModal';
 import { ConfirmDeleteModal } from '../modals/ConfirmDeleteModal';
@@ -39,6 +40,7 @@ export const FormationsTab: React.FC = () => {
     campus,
     currentUser,
     showToast,
+    selectedYear,
   } = useApp();
 
   const [search, setSearch] = useState('');
@@ -50,7 +52,13 @@ export const FormationsTab: React.FC = () => {
   const [formationToDelete, setFormationToDelete] = useState<Formation | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const safeFormations = formations || [];
+  const safeFormations = useMemo(
+    () =>
+      selectedYear === 'all'
+        ? formations || []
+        : (formations || []).filter((f) => matchesFormationYear(f, selectedYear)),
+    [formations, selectedYear]
+  );
   const safeEnrollments = formationEnrollments || [];
 
   const allStats = useMemo(

@@ -66,12 +66,15 @@ export const SupervisionMonthlyPieChart: React.FC<SupervisionMonthlyPieChartProp
   tutorFilter = 'all',
   tutorName,
 }) => {
-  const { theme } = useApp();
+  const { theme, selectedYear } = useApp();
   const isDark = theme === 'dark';
   const [hoveredKey, setHoveredKey] = useState<'Fait' | 'À rattraper' | null>(null);
 
   const todayISO = getTodayISO();
-  const currentMonthPrefix = todayISO.slice(0, 7); // YYYY-MM
+  const currentMonthPrefix =
+    selectedYear !== 'all'
+      ? `${selectedYear}-${todayISO.slice(5, 7)}`
+      : todayISO.slice(0, 7); // YYYY-MM
 
   const currentMonthLabel = useMemo(() => {
     const d = parseISODateLocal(`${currentMonthPrefix}-01`);

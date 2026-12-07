@@ -38,6 +38,12 @@ import {
   formatDateToFrench,
 } from '../../utils/dateUtils';
 import { downloadTreasuryExpensesPDF } from '../../utils/pdfExportUtils';
+import {
+  matchesCashLoanYear,
+  matchesExpenseYear,
+  matchesPaymentYear,
+  matchesSalaryYear,
+} from '../../utils/yearArchiveUtils';
 import { ConfirmDeleteModal } from '../modals/ConfirmDeleteModal';
 
 type LoanDeadlineLevel = 'overdue' | 'today' | 'soon' | 'normal' | 'none';
@@ -125,6 +131,7 @@ export const DepensesCaisseTab: React.FC = () => {
     setSelectedTutorForSalary,
     showToast,
     campus,
+    selectedYear,
   } = useApp();
 
   const [activeSubTab, setActiveSubTab] = useState<'ledger' | 'salaries' | 'loans' | 'reconciliation'>('ledger');
@@ -142,10 +149,34 @@ export const DepensesCaisseTab: React.FC = () => {
   const [loanToDelete, setLoanToDelete] = useState<CashLoan | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const safePayments = payments || [];
-  const safeExpenses = expenses || [];
-  const safeSalaries = salaryPayments || [];
-  const safeCashLoans = cashLoans || [];
+  const safePayments = useMemo(
+    () =>
+      selectedYear === 'all'
+        ? payments || []
+        : (payments || []).filter((p) => matchesPaymentYear(p, selectedYear)),
+    [payments, selectedYear]
+  );
+  const safeExpenses = useMemo(
+    () =>
+      selectedYear === 'all'
+        ? expenses || []
+        : (expenses || []).filter((e) => matchesExpenseYear(e, selectedYear)),
+    [expenses, selectedYear]
+  );
+  const safeSalaries = useMemo(
+    () =>
+      selectedYear === 'all'
+        ? salaryPayments || []
+        : (salaryPayments || []).filter((s) => matchesSalaryYear(s, selectedYear)),
+    [salaryPayments, selectedYear]
+  );
+  const safeCashLoans = useMemo(
+    () =>
+      selectedYear === 'all'
+        ? cashLoans || []
+        : (cashLoans || []).filter((l) => matchesCashLoanYear(l, selectedYear)),
+    [cashLoans, selectedYear]
+  );
 
   const summary = useMemo(
     () => calculateTreasurySummary(safePayments, safeExpenses, safeSalaries, monthFilter, safeCashLoans),
@@ -300,7 +331,12 @@ export const DepensesCaisseTab: React.FC = () => {
     return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
   }, [safeExpenses, monthFilter]);
 
-  const periodLabel = monthFilter === 'all' ? 'Cumul Global' : formatYYYYMMToFrench(monthFilter);
+  const periodLabel =
+    monthFilter === 'all'
+      ? selectedYear !== 'all'
+        ? `Année ${selectedYear}`
+        : 'Cumul Global'
+      : formatYYYYMMToFrench(monthFilter);
 
   const handleConfirmDelete = async () => {
     if (!itemToDelete) return;

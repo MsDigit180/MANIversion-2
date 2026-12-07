@@ -40,6 +40,11 @@ import {
   sortFollowUpsDescending,
 } from '../../utils/pedagogicalUtils';
 import { DEFAULT_PROMOTION, getAllAvailablePromotions } from '../../utils/promotionUtils';
+import {
+  matchesFollowUpYear,
+  matchesStudentYear,
+  matchesSupervisionYear,
+} from '../../utils/yearArchiveUtils';
 import { downloadCohortPedagogicalSummaryPDF, downloadStudentPedagogicalReportPDF } from '../../utils/pdfExportUtils';
 import { StudentDetailModal } from '../modals/StudentDetailModal';
 import { ConfirmDeleteModal } from '../modals/ConfirmDeleteModal';
@@ -60,6 +65,7 @@ export const SuiviPedagogiqueTab: React.FC = () => {
     campus,
     currentUser,
     showToast,
+    selectedYear,
   } = useApp();
 
   const [viewMode, setViewMode] = useState<ViewMode>('students');
@@ -78,10 +84,29 @@ export const SuiviPedagogiqueTab: React.FC = () => {
   const [isDeleting, setIsDeleting] = useState(false);
   const [isExportingCohortPdf, setIsExportingCohortPdf] = useState(false);
 
-  const safeStudents = students || [];
+  const safeFollowUps = useMemo(
+    () =>
+      selectedYear === 'all'
+        ? pedagogicalFollowUps || []
+        : (pedagogicalFollowUps || []).filter((f) => matchesFollowUpYear(f, selectedYear)),
+    [pedagogicalFollowUps, selectedYear]
+  );
+  const safeSupervisions = useMemo(
+    () =>
+      selectedYear === 'all'
+        ? sessionSupervisions || []
+        : (sessionSupervisions || []).filter((s) => matchesSupervisionYear(s, selectedYear)),
+    [sessionSupervisions, selectedYear]
+  );
+  const safeStudents = useMemo(() => {
+    const raw = students || [];
+    if (selectedYear === 'all') return raw;
+    const followUpStudentIds = new Set(safeFollowUps.map((f) => f.studentId));
+    return raw.filter(
+      (s) => matchesStudentYear(s, selectedYear) || followUpStudentIds.has(s.id)
+    );
+  }, [students, selectedYear, safeFollowUps]);
   const safeTutors = tutors || [];
-  const safeFollowUps = pedagogicalFollowUps || [];
-  const safeSupervisions = sessionSupervisions || [];
 
   const availablePromotions = useMemo(
     () => getAllAvailablePromotions(safeStudents),

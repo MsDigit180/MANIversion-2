@@ -8,6 +8,7 @@ interface MonthlyCollectionsChartProps {
   selectedMonthFilter: string;
   onSelectMonthFilter: (monthKey: string) => void;
   onAddPayment?: () => void;
+  selectedYear?: string;
 }
 
 type SeriesMode = 'total' | 'breakdown';
@@ -56,14 +57,24 @@ export const MonthlyCollectionsChart: React.FC<MonthlyCollectionsChartProps> = (
   selectedMonthFilter,
   onSelectMonthFilter,
   onAddPayment,
+  selectedYear = 'all',
 }) => {
   const [seriesMode, setSeriesMode] = useState<SeriesMode>('total');
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
-  const series: MonthlyCollectionPoint[] = useMemo(
-    () => buildMonthlyCollectionsSeries(payments, 6),
-    [payments]
-  );
+  const series: MonthlyCollectionPoint[] = useMemo(() => {
+    const currentYearStr = String(new Date().getFullYear());
+    if (selectedYear !== 'all' && selectedYear !== currentYearStr) {
+      const yNum = parseInt(selectedYear, 10);
+      if (Number.isFinite(yNum)) {
+        return buildMonthlyCollectionsSeries(payments, 12, new Date(yNum, 11, 31));
+      }
+    }
+    if (selectedYear !== 'all') {
+      return buildMonthlyCollectionsSeries(payments, 12, new Date());
+    }
+    return buildMonthlyCollectionsSeries(payments, 6);
+  }, [payments, selectedYear]);
 
   const total6Months = useMemo(() => series.reduce((sum, m) => sum + m.total, 0), [series]);
   const averageMonthly = Math.round(total6Months / Math.max(1, series.length));

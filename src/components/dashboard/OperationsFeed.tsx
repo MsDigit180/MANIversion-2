@@ -20,6 +20,7 @@ import { useApp } from '../../context/AppContext';
 import { OperationItem } from '../../types';
 import { getSafeAvatarUrl } from '../../utils/imageOptimizer';
 import { formatOperationDateTime } from '../../utils/dateUtils';
+import { extractRecordYear } from '../../utils/yearArchiveUtils';
 import { downloadOperationsFeedPDF } from '../../utils/pdfExportUtils';
 
 export const OperationsFeed: React.FC = () => {
@@ -31,6 +32,7 @@ export const OperationsFeed: React.FC = () => {
     salaryPayments,
     exams,
     supplySales,
+    selectedYear,
     setSelectedReceipt,
     setCurrentTab,
     showToast,
@@ -66,8 +68,14 @@ export const OperationsFeed: React.FC = () => {
         const resolved = formatOperationDateTime(op.timestamp, op.id, fallbackDate);
         return { op, resolved };
       })
+      .filter(({ op, resolved }) => {
+        if (selectedYear === 'all') return true;
+        const resolvedYear = extractRecordYear(resolved.date);
+        if (resolvedYear) return resolvedYear === selectedYear;
+        return extractRecordYear(op.timestamp) === selectedYear;
+      })
       .sort((a, b) => b.resolved.epochMs - a.resolved.epochMs);
-  }, [safeOperations, payments, students, expenses, salaryPayments, exams, supplySales]);
+  }, [safeOperations, payments, students, expenses, salaryPayments, exams, supplySales, selectedYear]);
 
   const filteredOperations = enrichedOperations.filter(({ op }) => {
     if (filterType === 'all') return true;

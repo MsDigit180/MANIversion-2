@@ -186,20 +186,24 @@ export function formatReceiptPaymentDate(rawDate?: string): string {
   return `${todayStr} à ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 }
 
-const FRENCH_MONTHS: Record<string, string> = {
-  '01': 'Janvier',
-  '02': 'Février',
-  '03': 'Mars',
-  '04': 'Avril',
-  '05': 'Mai',
-  '06': 'Juin',
-  '07': 'Juillet',
-  '08': 'Août',
-  '09': 'Septembre',
-  '10': 'Octobre',
-  '11': 'Novembre',
-  '12': 'Décembre',
-};
+export const FRENCH_MONTH_LIST: Array<{ num: string; label: string }> = [
+  { num: '01', label: 'Janvier' },
+  { num: '02', label: 'Février' },
+  { num: '03', label: 'Mars' },
+  { num: '04', label: 'Avril' },
+  { num: '05', label: 'Mai' },
+  { num: '06', label: 'Juin' },
+  { num: '07', label: 'Juillet' },
+  { num: '08', label: 'Août' },
+  { num: '09', label: 'Septembre' },
+  { num: '10', label: 'Octobre' },
+  { num: '11', label: 'Novembre' },
+  { num: '12', label: 'Décembre' },
+];
+
+const FRENCH_MONTHS: Record<string, string> = Object.fromEntries(
+  FRENCH_MONTH_LIST.map((m) => [m.num, m.label])
+);
 
 export function formatYYYYMMToFrench(yyyyMm: string): string {
   if (!yyyyMm) return 'Septembre 2026';

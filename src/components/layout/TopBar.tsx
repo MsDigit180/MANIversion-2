@@ -30,7 +30,7 @@ import { useApp } from '../../context/AppContext';
 import { LiveClock } from '../common/LiveClock';
 import { CAB_APPUIS_LOGO } from '../../assets/logo';
 import { PWAInstallButton } from '../pwa/PWAInstallButton';
-import { TimePeriod } from '../../types';
+import { PeriodYearSelector } from './PeriodYearSelector';
 import { formatSessionHours } from '../../utils/dateUtils';
 
 export const TopBar: React.FC = () => {
@@ -40,8 +40,6 @@ export const TopBar: React.FC = () => {
     syncQueue,
     isSyncing,
     triggerSync,
-    timePeriod,
-    setTimePeriod,
     setIsNewStudentModalOpen,
     setIsNewPaymentModalOpen,
     setIsNewSupplySaleModalOpen,
@@ -119,68 +117,8 @@ export const TopBar: React.FC = () => {
           </span>
         </button>
 
-        {/* Period Selector: Segmented buttons on md+, compact select on smaller screens */}
-        <div className="hidden md:flex items-center gap-1 border-l border-slate-200 dark:border-slate-700 pl-2.5 shrink-0">
-          <div className="inline-flex rounded-xl bg-slate-100 dark:bg-slate-700/80 p-0.5 text-xs">
-            <button
-              type="button"
-              onClick={() => setTimePeriod('today')}
-              className={`rounded-lg px-2 py-1 font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                timePeriod === 'today'
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              Aujourd&apos;hui
-            </button>
-            <button
-              type="button"
-              onClick={() => setTimePeriod('week')}
-              className={`rounded-lg px-2 py-1 font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                timePeriod === 'week'
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              Semaine
-            </button>
-            <button
-              type="button"
-              onClick={() => setTimePeriod('month')}
-              className={`rounded-lg px-2 py-1 font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                timePeriod === 'month'
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              Ce mois
-            </button>
-            <button
-              type="button"
-              onClick={() => setTimePeriod('term')}
-              className={`rounded-lg px-2 py-1 font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                timePeriod === 'term'
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              Trimestre
-            </button>
-          </div>
-        </div>
-
-        {/* Compact Period Selector for < md */}
-        <select
-          aria-label="Sélectionner la période"
-          value={timePeriod}
-          onChange={(e) => setTimePeriod(e.target.value as TimePeriod)}
-          className="md:hidden h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-750 px-2 text-xs font-medium text-slate-700 dark:text-slate-200 focus:outline-none cursor-pointer"
-        >
-          <option value="today">Aujourd&apos;hui</option>
-          <option value="week">Semaine</option>
-          <option value="month">Ce mois</option>
-          <option value="term">Trimestre</option>
-        </select>
+        {/* Period & Annual Archive Year Selector */}
+        <PeriodYearSelector />
 
         {/* Compact Live Clock */}
         <LiveClock />

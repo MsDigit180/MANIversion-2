@@ -57,6 +57,7 @@ import {
   getCurrentYearMonth,
   getStudentMonthlyPaymentMap,
 } from '../../utils/financialUtils';
+import { matchesStudentYear } from '../../utils/yearArchiveUtils';
 
 export const InscriptionsTab: React.FC = () => {
   const {
@@ -81,6 +82,7 @@ export const InscriptionsTab: React.FC = () => {
     setFamilyPaymentTargetParent,
     campus,
     showToast,
+    selectedYear,
   } = useApp();
 
   const [cycleFilter, setCycleFilter] = useState<string>('all');
@@ -97,7 +99,13 @@ export const InscriptionsTab: React.FC = () => {
   const [detailInitialSubTab, setDetailInitialSubTab] = useState<'tutors' | 'pedagogy'>('tutors');
 
   // Groups and promotions
-  const safeStudents = students || [];
+  const safeStudents = useMemo(
+    () =>
+      selectedYear === 'all'
+        ? students || []
+        : (students || []).filter((s) => matchesStudentYear(s, selectedYear)),
+    [students, selectedYear]
+  );
   const safeTutors = tutors || [];
   const availablePromotions = getAllAvailablePromotions(safeStudents);
   const currentMonthYYYYMM = getCurrentYearMonth();

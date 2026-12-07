@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import {
   CheckCircle2,
   AlertTriangle,
@@ -28,6 +28,7 @@ import {
 import { useApp } from '../../context/AppContext';
 import { SessionSupervision } from '../../types';
 import { formatISODateToFrench, formatSessionHours } from '../../utils/dateUtils';
+import { matchesSupervisionYear } from '../../utils/yearArchiveUtils';
 import { downloadWeeklySupervisionPDF } from '../../utils/pdfExportUtils';
 import { SupervisionMonthlyPieChart } from './SupervisionMonthlyPieChart';
 import {
@@ -74,6 +75,7 @@ export const SessionSupervisionView: React.FC<SessionSupervisionViewProps> = ({
     showToast,
     campus,
     currentUser,
+    selectedYear,
   } = useApp();
 
   const [selectedDateISO, setSelectedDateISO] = useState<string>(() => getTodayISO());
@@ -94,7 +96,28 @@ export const SessionSupervisionView: React.FC<SessionSupervisionViewProps> = ({
   const [catchUpNotesDraft, setCatchUpNotesDraft] = useState<string>('');
 
   const safeTutors = tutors || [];
-  const safeSupervisions = sessionSupervisions || [];
+  const safeSupervisions = useMemo(
+    () =>
+      selectedYear === 'all'
+        ? sessionSupervisions || []
+        : (sessionSupervisions || []).filter((s) => matchesSupervisionYear(s, selectedYear)),
+    [sessionSupervisions, selectedYear]
+  );
+
+  useEffect(() => {
+    if (selectedYear === 'all') {
+      const today = getTodayISO();
+      if (selectedDateISO.slice(0, 4) !== today.slice(0, 4)) {
+        setSelectedDateISO(today);
+      }
+      return;
+    }
+    if (selectedDateISO.slice(0, 4) !== selectedYear) {
+      const monthDay = selectedDateISO.slice(5);
+      const safeMonthDay = monthDay === '02-29' ? '02-28' : monthDay;
+      setSelectedDateISO(`${selectedYear}-${safeMonthDay}`);
+    }
+  }, [selectedYear]);
 
   const totalConfiguredSlots = useMemo(
     () =>

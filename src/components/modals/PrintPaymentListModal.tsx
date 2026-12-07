@@ -10,7 +10,11 @@ import {
 } from 'lucide-react';
 import { PaymentReceipt } from '../../types';
 import { CAB_APPUIS_LOGO } from '../../assets/logo';
-import { formatReceiptPaymentDate, formatYYYYMMToFrench } from '../../utils/dateUtils';
+import {
+  formatReceiptPaymentDate,
+  formatYYYYMMToFrench,
+  FRENCH_MONTH_LIST,
+} from '../../utils/dateUtils';
 import {
   isInscriptionCategory,
   isEncadrementCategory,
@@ -24,6 +28,7 @@ export interface PaymentListFilterOptions {
   categoryFilter?: string;
   methodFilter?: string;
   monthFilter?: string;
+  coveredMonthFilter?: string;
   searchQuery?: string;
 }
 
@@ -46,6 +51,7 @@ export const getPaymentListDocumentTitle = (filters: PaymentListFilterOptions = 
     categoryFilter = 'all',
     methodFilter = 'all',
     monthFilter = 'all',
+    coveredMonthFilter = 'all',
     searchQuery = '',
   } = filters;
 
@@ -53,6 +59,7 @@ export const getPaymentListDocumentTitle = (filters: PaymentListFilterOptions = 
     (categoryFilter === 'all' || !categoryFilter) &&
     (methodFilter === 'all' || !methodFilter) &&
     (monthFilter === 'all' || !monthFilter) &&
+    (coveredMonthFilter === 'all' || !coveredMonthFilter) &&
     (!searchQuery || searchQuery.trim() === '');
 
   // Aucun filtre spécifique -> "JOURNAL DES ENCAISSEMENTS & PAIEMENTS"
@@ -99,6 +106,26 @@ export const getPaymentListDocumentTitle = (filters: PaymentListFilterOptions = 
     title += ` · ${monthTerm}`;
   }
 
+  const formatCoveredFilterLabel = (val: string): string => {
+    if (val === '__none__') return 'Frais ponctuels / Admission';
+    if (val.startsWith('__month__')) {
+      const mm = val.slice('__month__'.length);
+      const found = FRENCH_MONTH_LIST.find((m) => m.num === mm);
+      return found ? `${found.label} (toutes années)` : mm;
+    }
+    if (val.startsWith('__year__')) {
+      return `Année ${val.slice('__year__'.length)}`;
+    }
+    return formatYYYYMMToFrench(val);
+  };
+
+  if (coveredMonthFilter && coveredMonthFilter !== 'all') {
+    const coveredTerm = formatCoveredFilterLabel(coveredMonthFilter).toUpperCase();
+    if (!monthTerm) {
+      title += ` · MOIS RÉGLÉ : ${coveredTerm}`;
+    }
+  }
+
   // Sous-titre récapitulatif des filtres actifs
   const subtitleDetails: string[] = [];
   if (categoryFilter && categoryFilter !== 'all') {
@@ -107,8 +134,11 @@ export const getPaymentListDocumentTitle = (filters: PaymentListFilterOptions = 
   if (methodFilter && methodFilter !== 'all') {
     subtitleDetails.push(`Mode de règlement : ${methodFilter}`);
   }
+  if (coveredMonthFilter && coveredMonthFilter !== 'all') {
+    subtitleDetails.push(`Mois réglé : ${formatCoveredFilterLabel(coveredMonthFilter)}`);
+  }
   if (monthFilter && monthFilter !== 'all') {
-    subtitleDetails.push(`Période : ${formatYYYYMMToFrench(monthFilter)}`);
+    subtitleDetails.push(`Encaissé en : ${formatYYYYMMToFrench(monthFilter)}`);
   }
   if (searchQuery && searchQuery.trim()) {
     subtitleDetails.push(`Recherche : "${searchQuery.trim()}"`);
@@ -196,6 +226,7 @@ export const PrintPaymentListModal: React.FC<PrintPaymentListModalProps> = ({
   categoryFilter = 'all',
   methodFilter = 'all',
   monthFilter = 'all',
+  coveredMonthFilter = 'all',
   searchQuery = '',
   campusName,
 }) => {
@@ -231,6 +262,7 @@ export const PrintPaymentListModal: React.FC<PrintPaymentListModalProps> = ({
     categoryFilter,
     methodFilter,
     monthFilter,
+    coveredMonthFilter,
     searchQuery,
   });
 
