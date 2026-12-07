@@ -23,6 +23,7 @@ import {
   RotateCcw,
   AlertTriangle,
   BellRing,
+  History,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { EXPENSE_CATEGORIES, CashLoan } from '../../types';
@@ -45,6 +46,7 @@ import {
   matchesSalaryYear,
 } from '../../utils/yearArchiveUtils';
 import { ConfirmDeleteModal } from '../modals/ConfirmDeleteModal';
+import { RecordHistoryModal, HistoryModalTarget } from '../modals/RecordHistoryModal';
 
 type LoanDeadlineLevel = 'overdue' | 'today' | 'soon' | 'normal' | 'none';
 
@@ -148,6 +150,7 @@ export const DepensesCaisseTab: React.FC = () => {
   const [itemToDelete, setItemToDelete] = useState<ConsolidatedExpenseItem | null>(null);
   const [loanToDelete, setLoanToDelete] = useState<CashLoan | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [historyTarget, setHistoryTarget] = useState<HistoryModalTarget | null>(null);
 
   const safePayments = useMemo(
     () =>
@@ -946,17 +949,28 @@ export const DepensesCaisseTab: React.FC = () => {
                           <div className="text-[10px] text-slate-400">{sal.agentRole}</div>
                         </td>
                         <td className="py-3.5 px-4 text-right">
-                          <button
-                            onClick={() => {
-                              if (window.confirm(`Confirmez-vous la suppression du versement de salaire n° ${sal.paymentNumber} (${sal.amount.toLocaleString()} FCFA) pour ${sal.tutorName} ?`)) {
-                                deleteSalaryPayment(sal.id);
-                              }
-                            }}
-                            className="flex h-7 w-7 items-center justify-center rounded-lg border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-950/70 transition-colors cursor-pointer ml-auto"
-                            title="Supprimer ce versement de salaire"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setHistoryTarget({ type: 'salary', record: sal })}
+                              className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 hover:border-indigo-200 dark:hover:border-indigo-500/30 transition-colors cursor-pointer"
+                              title="Voir l'historique des modifications"
+                              aria-label={`Historique du salaire ${sal.paymentNumber}`}
+                            >
+                              <History className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              onClick={() => {
+                                if (window.confirm(`Confirmez-vous la suppression du versement de salaire n° ${sal.paymentNumber} (${sal.amount.toLocaleString()} FCFA) pour ${sal.tutorName} ?`)) {
+                                  deleteSalaryPayment(sal.id);
+                                }
+                              }}
+                              className="flex h-7 w-7 items-center justify-center rounded-lg border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-950/70 transition-colors cursor-pointer"
+                              title="Supprimer ce versement de salaire"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))
@@ -1105,6 +1119,22 @@ export const DepensesCaisseTab: React.FC = () => {
 
                       <td className="py-3.5 px-4 text-right">
                         <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (item.source === 'manual' && item.rawManualExpense) {
+                                setHistoryTarget({ type: 'expense', record: item.rawManualExpense });
+                              } else if (item.source === 'salaire' && item.rawSalaryPayment) {
+                                setHistoryTarget({ type: 'salary', record: item.rawSalaryPayment });
+                              }
+                            }}
+                            className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 hover:border-indigo-200 dark:hover:border-indigo-500/30 transition-colors cursor-pointer"
+                            title="Voir l'historique des modifications"
+                            aria-label={`Historique de ${item.referenceNumber}`}
+                          >
+                            <History className="h-3.5 w-3.5" />
+                          </button>
+
                           {item.source === 'manual' && item.rawManualExpense && (
                             <button
                               onClick={() => {
@@ -1457,6 +1487,16 @@ export const DepensesCaisseTab: React.FC = () => {
 
                             <button
                               type="button"
+                              onClick={() => setHistoryTarget({ type: 'loan', record: loan })}
+                              className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 hover:border-indigo-200 dark:hover:border-indigo-500/30 transition-colors cursor-pointer"
+                              title="Voir l'historique des modifications du prêt"
+                              aria-label={`Historique du prêt ${loan.loanNumber}`}
+                            >
+                              <History className="h-3.5 w-3.5" />
+                            </button>
+
+                            <button
+                              type="button"
                               onClick={() => setLoanToDelete(loan)}
                               className="flex h-7 w-7 items-center justify-center rounded-lg border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/60 transition-colors cursor-pointer"
                               title="Supprimer ce dossier de prêt"
@@ -1800,6 +1840,16 @@ export const DepensesCaisseTab: React.FC = () => {
 
                               <button
                                 type="button"
+                                onClick={() => setHistoryTarget({ type: 'loan', record: loan })}
+                                className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 hover:border-indigo-200 dark:hover:border-indigo-500/30 transition-colors cursor-pointer"
+                                title="Voir l'historique des modifications du prêt"
+                                aria-label={`Historique du prêt ${loan.loanNumber}`}
+                              >
+                                <History className="h-3.5 w-3.5" />
+                              </button>
+
+                              <button
+                                type="button"
                                 onClick={() => setLoanToDelete(loan)}
                                 className="flex h-7 w-7 items-center justify-center rounded-lg border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/60 transition-colors cursor-pointer"
                                 title="Supprimer ce dossier de prêt"
@@ -2085,6 +2135,12 @@ export const DepensesCaisseTab: React.FC = () => {
         }}
         onClose={() => setLoanToDelete(null)}
         isDeleting={isDeleting}
+      />
+
+      {/* Historique des modifications */}
+      <RecordHistoryModal
+        target={historyTarget}
+        onClose={() => setHistoryTarget(null)}
       />
     </div>
   );

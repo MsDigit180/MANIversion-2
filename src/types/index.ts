@@ -205,6 +205,35 @@ export interface FinancialAccount {
   status: 'PAID' | 'PENDING' | 'UNPAID' | 'A jour' | 'En attente' | 'Partiel' | 'En retard' | string;
 }
 
+export type ModificationActionType =
+  | 'Création'
+  | 'Modification'
+  | 'Statut'
+  | 'Affectation'
+  | 'Paiement'
+  | 'Remboursement'
+  | 'Annulation';
+
+export interface ModificationChange {
+  field: string;
+  label: string;
+  oldValue?: string;
+  newValue?: string;
+}
+
+export interface ModificationLogEntry {
+  id: string;
+  timestamp: string;
+  isoDate?: string;
+  action: ModificationActionType;
+  summary: string;
+  changes?: ModificationChange[];
+  agentId: string;
+  agentName: string;
+  agentRole: AgentRole | string;
+  agentAvatar?: string;
+}
+
 export interface Student {
   id: string;
   matricule: string;
@@ -244,6 +273,7 @@ export interface Student {
   agentName: string;
   agentRole: AgentRole;
   agentAvatar?: string;
+  modificationHistory?: ModificationLogEntry[];
 }
 
 export interface TutoringSession {
@@ -452,6 +482,7 @@ export interface PaymentReceipt {
   agentName: string;
   agentRole: AgentRole;
   agentAvatar?: string;
+  modificationHistory?: ModificationLogEntry[];
 }
 
 export interface ExamApplication {
@@ -545,6 +576,7 @@ export interface SalaryPayment {
   agentName: string;
   agentRole: AgentRole;
   agentAvatar?: string;
+  modificationHistory?: ModificationLogEntry[];
 }
 
 export type ExpenseCategory =
@@ -591,6 +623,7 @@ export interface Expense {
   agentName: string;
   agentRole: AgentRole;
   agentAvatar?: string;
+  modificationHistory?: ModificationLogEntry[];
 }
 
 export interface OperationItem {
@@ -675,6 +708,7 @@ export interface CashLoan {
   agentName: string;
   agentRole: AgentRole;
   agentAvatar?: string;
+  modificationHistory?: ModificationLogEntry[];
 }
 
 export type PedagogicalFollowUpType =
@@ -805,6 +839,7 @@ export interface FormationEnrollment {
   agentName: string;
   agentRole: AgentRole;
   agentAvatar?: string;
+  modificationHistory?: ModificationLogEntry[];
 }
 
 

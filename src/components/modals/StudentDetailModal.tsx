@@ -26,6 +26,7 @@ import {
   UserPlus,
   Trash2,
   BookOpenCheck,
+  History,
 } from 'lucide-react';
 import { StudentPedagogicalSection } from '../pedagogie/StudentPedagogicalSection';
 import { Student, PaymentReceipt } from '../../types';
@@ -40,6 +41,7 @@ import {
 } from '../../utils/tutorAssignmentValidation';
 import { SelectGroupForStudentModal } from './SelectGroupForStudentModal';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
+import { RecordHistoryModal, HistoryModalTarget } from './RecordHistoryModal';
 import {
   getInscriptionAccount,
   getEncadrementAccount,
@@ -93,6 +95,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
   const [isSelectGroupModalOpen, setIsSelectGroupModalOpen] = useState(false);
   const [paymentToDelete, setPaymentToDelete] = useState<PaymentReceipt | null>(null);
   const [isDeletingPayment, setIsDeletingPayment] = useState(false);
+  const [historyTarget, setHistoryTarget] = useState<HistoryModalTarget | null>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -199,12 +202,23 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
             </div>
           </div>
 
-          <button
-            onClick={onClose}
-            className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors p-1 rounded-lg cursor-pointer"
-          >
-            <X className="h-5 w-5" />
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setHistoryTarget({ type: 'student', record: student })}
+              title="Voir l'historique des modifications du dossier"
+              aria-label={`Historique des modifications de ${student.fullName}`}
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:border-indigo-300 dark:hover:border-indigo-600 transition-colors cursor-pointer"
+            >
+              <History className="h-4 w-4" />
+            </button>
+            <button
+              onClick={onClose}
+              className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors p-1 rounded-lg cursor-pointer"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
         </div>
 
         {/* Modal Body */}
@@ -946,6 +960,15 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                             </span>
                             <div className="flex items-center gap-1.5">
                               <button
+                                type="button"
+                                onClick={() => setHistoryTarget({ type: 'payment', record: p })}
+                                className="p-1 rounded text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer"
+                                title="Voir l'historique des modifications"
+                                aria-label={`Historique du reçu ${p.receiptNumber}`}
+                              >
+                                <History className="h-4 w-4" />
+                              </button>
+                              <button
                                 onClick={() => setSelectedReceipt(p)}
                                 className="p-1 rounded text-slate-400 hover:text-indigo-600 transition-colors cursor-pointer"
                                 title="Aperçu / Imprimer le reçu"
@@ -1120,6 +1143,11 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
             setIsDeletingPayment(false);
           }
         }}
+      />
+
+      <RecordHistoryModal
+        target={historyTarget}
+        onClose={() => setHistoryTarget(null)}
       />
     </div>
   );

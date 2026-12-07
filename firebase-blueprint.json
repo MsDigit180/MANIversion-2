@@ -49,7 +49,8 @@
         "agentId": { "type": "string", "maxLength": 128 },
         "agentName": { "type": "string", "maxLength": 150 },
         "agentRole": { "type": "string", "maxLength": 100 },
-        "agentAvatar": { "type": "string", "maxLength": 1000000 }
+        "agentAvatar": { "type": "string", "maxLength": 1000000 },
+        "modificationHistory": { "type": "array", "description": "Historique chronologique des créations et modifications (qui, quand, quoi)" }
       },
       "required": ["id", "matricule", "fullName", "level", "stream", "monthlyFee", "paidAmount", "paymentStatus", "tutoringStatus", "agentId", "agentName", "agentRole"]
     },
@@ -74,7 +75,8 @@
         "agentId": { "type": "string", "maxLength": 128 },
         "agentName": { "type": "string", "maxLength": 150 },
         "agentRole": { "type": "string", "maxLength": 100 },
-        "agentAvatar": { "type": "string", "maxLength": 1000000 }
+        "agentAvatar": { "type": "string", "maxLength": 1000000 },
+        "modificationHistory": { "type": "array", "description": "Historique chronologique des créations et modifications (qui, quand, quoi)" }
       },
       "required": ["id", "receiptNumber", "studentName", "category", "amount", "paymentMethod", "paymentDate", "status", "agentId", "agentName", "agentRole"]
     },
@@ -198,7 +200,8 @@
         "agentId": { "type": "string", "maxLength": 128 },
         "agentName": { "type": "string", "maxLength": 150 },
         "agentRole": { "type": "string", "maxLength": 100 },
-        "agentAvatar": { "type": "string", "maxLength": 1000000 }
+        "agentAvatar": { "type": "string", "maxLength": 1000000 },
+        "modificationHistory": { "type": "array", "description": "Historique chronologique des créations et modifications (qui, quand, quoi)" }
       },
       "required": ["id", "paymentNumber", "tutorId", "tutorName", "amount", "month", "paymentMethod", "paymentDate", "agentId", "agentName", "agentRole"]
     },
@@ -220,7 +223,8 @@
         "agentId": { "type": "string", "maxLength": 128 },
         "agentName": { "type": "string", "maxLength": 150 },
         "agentRole": { "type": "string", "maxLength": 100 },
-        "agentAvatar": { "type": "string", "maxLength": 1000000 }
+        "agentAvatar": { "type": "string", "maxLength": 1000000 },
+        "modificationHistory": { "type": "array", "description": "Historique chronologique des créations et modifications (qui, quand, quoi)" }
       },
       "required": ["id", "expenseNumber", "title", "category", "amount", "paymentMethod", "expenseDate", "agentId", "agentName", "agentRole"]
     },
@@ -269,7 +273,8 @@
         "agentId": { "type": "string", "maxLength": 128 },
         "agentName": { "type": "string", "maxLength": 150 },
         "agentRole": { "type": "string", "maxLength": 100 },
-        "agentAvatar": { "type": "string", "maxLength": 1000000 }
+        "agentAvatar": { "type": "string", "maxLength": 1000000 },
+        "modificationHistory": { "type": "array", "description": "Historique chronologique des créations et modifications (qui, quand, quoi)" }
       },
       "required": ["id", "loanNumber", "borrowerName", "principalAmount", "repaidAmount", "remainingAmount", "paymentMethod", "loanDate", "reason", "status", "repayments", "agentId", "agentName", "agentRole"]
     },
@@ -421,7 +426,8 @@
         "agentId": { "type": "string", "maxLength": 128 },
         "agentName": { "type": "string", "maxLength": 150 },
         "agentRole": { "type": "string", "maxLength": 100 },
-        "agentAvatar": { "type": "string", "maxLength": 1000000 }
+        "agentAvatar": { "type": "string", "maxLength": 1000000 },
+        "modificationHistory": { "type": "array", "description": "Historique chronologique des créations et modifications (qui, quand, quoi)" }
       },
       "required": ["id", "enrollmentNumber", "formationId", "formationCode", "formationTitle", "participantName", "participantPhone", "agreedFee", "paidAmount", "paymentStatus", "status", "enrolledAt", "createdAt", "updatedAt", "agentId", "agentName", "agentRole"]
     }

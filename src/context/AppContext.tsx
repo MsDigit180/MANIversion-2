@@ -64,6 +64,13 @@ import {
 import { compressImage } from '../utils/imageOptimizer';
 import { getCurrentFrenchDateTime, getCurrentFrenchDate, formatReceiptPaymentDate } from '../utils/dateUtils';
 import {
+  appendModificationHistory,
+  buildExpenseChanges,
+  buildStudentChanges,
+  createModificationEntry,
+  formatHistoryCurrency,
+} from '../utils/historyUtils';
+import {
   calculateAccountStatus,
   getInscriptionAccount,
   getEncadrementAccount,
@@ -1305,9 +1312,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const existing = students.find((s) => s.id === id);
     const merged: Partial<Student> = existing ? { ...existing, ...data } : data;
     const recomputedStatus = computeStudentPaymentStatus(merged, new Date(), payments);
-    const finalPayload: Partial<Student> = {
+    const payloadWithStatus: Partial<Student> = {
       ...data,
       paymentStatus: recomputedStatus,
+    };
+
+    let nextHistory = existing?.modificationHistory;
+    if (existing) {
+      const changes = buildStudentChanges(existing, payloadWithStatus);
+      if (changes.length > 0) {
+        const entry = createModificationEntry({
+          actor: currentUser,
+          action: 'Modification',
+          summary: `Mise à jour du dossier (${changes.map((c) => c.label).slice(0, 3).join(', ')}${changes.length > 3 ? ` +${changes.length - 3}` : ''})`,
+          changes,
+        });
+        nextHistory = appendModificationHistory(existing.modificationHistory, entry);
+      }
+    }
+
+    const finalPayload: Partial<Student> = {
+      ...payloadWithStatus,
+      ...(nextHistory ? { modificationHistory: nextHistory } : {}),
     };
     setStudents((prev) => prev.map((s) => (s.id === id ? { ...s, ...finalPayload } : s)));
     await safeFirestoreWrite(setDoc(doc(db, COLLECTIONS.STUDENTS, id), sanitizeForFirestore(finalPayload), { merge: true }), 1200);
@@ -1397,6 +1423,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const agentRole = currentUser.role;
     const agentAvatar = currentUser.avatar;
 
+    const salaryCreationEntry = createModificationEntry({
+      actor: { id: agentId, fullName: agentName, role: agentRole, avatar: agentAvatar },
+      action: 'Création',
+      summary: `Versement salaire ${paymentNumber} à ${tutor.fullName} (${salaryData.month || 'Octobre 2026'})`,
+      changes: [
+        { field: 'amount', label: 'Montant versé', newValue: formatHistoryCurrency(salaryData.amount) },
+        { field: 'paymentMethod', label: 'Mode de paiement', newValue: salaryData.paymentMethod || 'Espèces' },
+      ],
+    });
+
     const newSalaryPayment: SalaryPayment = {
       id: `sal-${Date.now()}`,
       paymentNumber,
@@ -1413,6 +1449,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       agentName,
       agentRole,
       agentAvatar,
+      modificationHistory: [salaryCreationEntry],
     };
 
     const newOp: OperationItem = {
@@ -1497,6 +1534,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const agentAvatar = currentUser.avatar;
     const finalDate = formatReceiptPaymentDate(expenseData.expenseDate || getCurrentFrenchDateTime());
 
+    const expenseCreationEntry = createModificationEntry({
+      actor: { id: agentId, fullName: agentName, role: agentRole, avatar: agentAvatar },
+      action: 'Création',
+      summary: `Enregistrement de la dépense ${expenseNumber} · ${expenseData.title.trim()}`,
+      changes: [
+        { field: 'amount', label: 'Montant', newValue: formatHistoryCurrency(expenseData.amount) },
+        { field: 'category', label: 'Catégorie', newValue: expenseData.category || 'Autres Dépenses' },
+        { field: 'paymentMethod', label: 'Mode de règlement', newValue: expenseData.paymentMethod || 'Espèces' },
+      ],
+    });
+
     const newExpense: Expense = {
       id: `exp-${Date.now()}`,
       expenseNumber,
@@ -1512,6 +1560,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       agentName,
       agentRole,
       agentAvatar,
+      modificationHistory: [expenseCreationEntry],
     };
 
     const newOp: OperationItem = {
@@ -1546,10 +1595,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const updateExpense = async (id: string, data: Partial<Expense>): Promise<void> => {
+    const existing = expenses.find((e) => e.id === id);
     const cleanData: Partial<Expense> = { ...data };
     if (cleanData.expenseDate) {
       cleanData.expenseDate = formatReceiptPaymentDate(cleanData.expenseDate);
     }
+
+    if (existing) {
+      const changes = buildExpenseChanges(existing, cleanData);
+      if (changes.length > 0) {
+        const entry = createModificationEntry({
+          actor: currentUser,
+          action: 'Modification',
+          summary: `Modification de la dépense (${changes.map((c) => c.label).join(', ')})`,
+          changes,
+        });
+        cleanData.modificationHistory = appendModificationHistory(existing.modificationHistory, entry);
+      }
+    }
+
     setExpenses((prev) => prev.map((e) => (e.id === id ? { ...e, ...cleanData } : e)));
     await safeFirestoreWrite(
       setDoc(doc(db, COLLECTIONS.EXPENSES, id), sanitizeForFirestore(cleanData), { merge: true }),
@@ -1615,6 +1679,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const finalDate = formatReceiptPaymentDate(data.loanDate || getCurrentFrenchDateTime());
     const nowTs = Date.now();
 
+    const loanCreationEntry = createModificationEntry({
+      actor: { id: agentId, fullName: agentName, role: agentRole, avatar: agentAvatar },
+      action: 'Création',
+      summary: `Octroi du prêt ${loanNumber} à ${cleanBorrower}`,
+      changes: [
+        { field: 'principalAmount', label: 'Montant prêté', newValue: formatHistoryCurrency(amount) },
+        { field: 'paymentMethod', label: 'Mode', newValue: data.paymentMethod || 'Espèces' },
+        { field: 'reason', label: 'Motif', newValue: cleanReason },
+      ],
+    });
+
     const newLoan: CashLoan = {
       id: `loan-${nowTs}-${Math.floor(Math.random() * 1000)}`,
       loanNumber,
@@ -1636,6 +1711,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       agentName,
       agentRole,
       agentAvatar,
+      modificationHistory: [loanCreationEntry],
     };
 
     const newOp: OperationItem = {
@@ -1729,12 +1805,36 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const nextStatus: CashLoan['status'] =
       nextRemaining === 0 ? 'Remboursé' : 'Partiellement remboursé';
 
+    const loanRepayEntry = createModificationEntry({
+      actor: currentUser,
+      action: 'Remboursement',
+      summary: `Remise ${repaymentNumber} de ${formatHistoryCurrency(repayAmount)} (${nextRemaining === 0 ? 'Prêt soldé' : `Reste ${formatHistoryCurrency(nextRemaining)}`})`,
+      changes: [
+        {
+          field: 'repaidAmount',
+          label: 'Total remis',
+          oldValue: formatHistoryCurrency(target.repaidAmount || 0),
+          newValue: formatHistoryCurrency(nextRepaid),
+        },
+        {
+          field: 'remainingAmount',
+          label: 'Reste à remettre',
+          oldValue: formatHistoryCurrency(currentRemaining),
+          newValue: formatHistoryCurrency(nextRemaining),
+        },
+        ...(target.status !== nextStatus
+          ? [{ field: 'status', label: 'Statut', oldValue: target.status, newValue: nextStatus }]
+          : []),
+      ],
+    });
+
     const updatedLoan: CashLoan = {
       ...target,
       repaidAmount: nextRepaid,
       remainingAmount: nextRemaining,
       status: nextStatus,
       repayments: [...existingRepayments, newRepayment],
+      modificationHistory: appendModificationHistory(target.modificationHistory, loanRepayEntry),
     };
 
     const newOp: OperationItem = {
@@ -1871,11 +1971,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
 
     const nextTutorIds = isPrimary ? [tutor.id] : Array.from(new Set([...(student.tutorIds || []), tutor.id]));
+    const assignedSubjectsList = isPrimary ? student.subjects : subjects;
+    const assignHistoryEntry = createModificationEntry({
+      actor: currentUser,
+      action: 'Affectation',
+      summary: `Affectation de l'encadreur ${tutor.fullName} (${assignedSubjectsList.join(', ') || 'Toutes matières'})`,
+      changes: [
+        {
+          field: 'tutorAssignments',
+          label: 'Encadreur affecté',
+          newValue: `${tutor.fullName} — ${assignedSubjectsList.join(', ') || 'Général'}`,
+        },
+      ],
+    });
     const updatedStudent: Student = {
       ...student,
       tutorId: isPrimary ? tutor.id : student.tutorId,
       tutorIds: nextTutorIds,
       tutorAssignments: [...existingAssignments, newAssignment],
+      modificationHistory: appendModificationHistory(student.modificationHistory, assignHistoryEntry),
     };
 
     // Mise à jour optimiste
@@ -1952,12 +2066,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         })
         .filter(Boolean) as typeof student.tutorAssignments;
 
+      const unassignSubjEntry = createModificationEntry({
+        actor: currentUser,
+        action: 'Affectation',
+        summary: `Retrait de la matière "${subjectToRemove}" pour l'encadreur ${tutor.fullName}`,
+        changes: [
+          {
+            field: 'tutorAssignments',
+            label: 'Matière retirée',
+            oldValue: `${tutor.fullName} — ${subjectToRemove}`,
+            newValue: isStudentStillAssigned ? `Maintenu sur ${remainingSubjects.join(', ')}` : 'Encadreur retiré',
+          },
+        ],
+      });
+
       updatedStudent = {
         ...student,
         tutorIds: isStudentStillAssigned
           ? student.tutorIds
           : (student.tutorIds || []).filter((id) => id !== tutorId),
         tutorAssignments: updatedAssignments,
+        modificationHistory: appendModificationHistory(student.modificationHistory, unassignSubjEntry),
       };
     } else {
       // Retrait complet de l'élève
@@ -1978,11 +2107,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         totalHours: deducedMonthlyHours,
       };
 
+      const unassignFullEntry = createModificationEntry({
+        actor: currentUser,
+        action: 'Affectation',
+        summary: `Retrait complet de l'encadreur ${tutor.fullName}`,
+        changes: [
+          {
+            field: 'tutorAssignments',
+            label: 'Encadreur retiré',
+            oldValue: tutor.fullName,
+            newValue: 'Non affecté',
+          },
+        ],
+      });
+
       updatedStudent = {
         ...student,
         tutorId: student.tutorId === tutorId ? undefined : student.tutorId,
         tutorIds: (student.tutorIds || []).filter((id) => id !== tutorId),
         tutorAssignments: (student.tutorAssignments || []).filter((a) => a.tutorId !== tutorId),
+        modificationHistory: appendModificationHistory(student.modificationHistory, unassignFullEntry),
       };
     }
 
@@ -2163,17 +2307,40 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (studentsInGroup.length > 0) {
       const updatedStudents = students.map((s) => {
         if (s.groupId && s.groupId.toUpperCase() === cleanId) {
-          return { ...s, groupId: undefined, groupName: undefined };
+          const dissolveEntry = createModificationEntry({
+            actor: currentUser,
+            action: 'Affectation',
+            summary: `Dissolution du groupe ${s.groupName || cleanId} (retour en encadrement individuel)`,
+            changes: [
+              {
+                field: 'groupId',
+                label: "Groupe d'encadrement",
+                oldValue: s.groupName || cleanId,
+                newValue: 'Individuel',
+              },
+            ],
+          });
+          return {
+            ...s,
+            groupId: undefined,
+            groupName: undefined,
+            modificationHistory: appendModificationHistory(s.modificationHistory, dissolveEntry),
+          };
         }
         return s;
       });
       setStudents(updatedStudents);
 
       for (const s of studentsInGroup) {
+        const updatedStu = updatedStudents.find((us) => us.id === s.id);
         writes.push(
           setDoc(
             doc(db, COLLECTIONS.STUDENTS, s.id),
-            sanitizeForFirestore({ groupId: null, groupName: null }),
+            sanitizeForFirestore({
+              groupId: null,
+              groupName: null,
+              ...(updatedStu?.modificationHistory ? { modificationHistory: updatedStu.modificationHistory } : {}),
+            }),
             { merge: true }
           )
         );
@@ -2273,6 +2440,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }
 
+    const groupAssignEntry = createModificationEntry({
+      actor: currentUser,
+      action: 'Affectation',
+      summary: `Intégration au groupe ${resolvedGroupName} (${cleanGroupId})`,
+      changes: [
+        {
+          field: 'groupId',
+          label: "Groupe d'encadrement",
+          oldValue: student.groupName || student.groupId || 'Individuel',
+          newValue: `${resolvedGroupName} (${cleanGroupId})`,
+        },
+      ],
+    });
+
     const updatedStudent: Student = {
       ...student,
       groupId: cleanGroupId,
@@ -2280,6 +2461,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       timeSlot: resolvedTimeSlot,
       tutorAssignments: inheritedTutorAssignments,
       tutorIds: inheritedTutorIds,
+      modificationHistory: appendModificationHistory(student.modificationHistory, groupAssignEntry),
     };
 
     setStudents((prev) => prev.map((s) => (s.id === student.id ? updatedStudent : s)));
@@ -2301,10 +2483,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!student) return;
 
     const oldGroupId = student.groupId;
+    const oldGroupLabel = student.groupName || oldGroupId || 'Groupe';
+    const removeGroupEntry = createModificationEntry({
+      actor: currentUser,
+      action: 'Affectation',
+      summary: `Retrait du groupe ${oldGroupLabel}`,
+      changes: [
+        {
+          field: 'groupId',
+          label: "Groupe d'encadrement",
+          oldValue: oldGroupLabel,
+          newValue: 'Individuel',
+        },
+      ],
+    });
+    const nextHistory = appendModificationHistory(student.modificationHistory, removeGroupEntry);
     const updatedStudent: Student = {
       ...student,
       groupId: undefined,
       groupName: undefined,
+      modificationHistory: nextHistory,
     };
 
     setStudents((prev) => prev.map((s) => (s.id === student.id ? updatedStudent : s)));
@@ -2312,7 +2510,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     await safeFirestoreWrite(
       setDoc(
         doc(db, COLLECTIONS.STUDENTS, student.id),
-        sanitizeForFirestore({ groupId: null, groupName: null }),
+        sanitizeForFirestore({ groupId: null, groupName: null, modificationHistory: nextHistory }),
         { merge: true }
       ),
       1200
@@ -2364,11 +2562,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ? [tutor.id]
         : Array.from(new Set([...(student.tutorIds || []), tutor.id]));
 
+      const groupTutorAssignEntry = createModificationEntry({
+        actor: currentUser,
+        action: 'Affectation',
+        summary: `Affectation de ${tutor.fullName} via le groupe ${cleanGroupId} (${effectiveSubjects.join(', ')})`,
+        changes: [
+          {
+            field: 'tutorAssignments',
+            label: 'Encadreur groupe',
+            newValue: `${tutor.fullName} — ${effectiveSubjects.join(', ')}`,
+          },
+        ],
+      });
+
       const updatedStudent: Student = {
         ...student,
         tutorId: isPrimary ? tutor.id : student.tutorId,
         tutorIds: nextTutorIds,
         tutorAssignments: [...existingAssignments, newAssignment],
+        modificationHistory: appendModificationHistory(student.modificationHistory, groupTutorAssignEntry),
       };
 
       updatedStudentsList.push(updatedStudent);
@@ -2464,11 +2676,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const updatedStudentsList: Student[] = [];
 
     for (const student of groupStudents) {
+      const groupTutorUnassignEntry = createModificationEntry({
+        actor: currentUser,
+        action: 'Affectation',
+        summary: `Retrait de l'encadreur ${tutor.fullName} du groupe ${cleanGroupId}`,
+        changes: [
+          {
+            field: 'tutorAssignments',
+            label: 'Encadreur retiré',
+            oldValue: tutor.fullName,
+            newValue: 'Retiré du groupe',
+          },
+        ],
+      });
       const updatedStudent: Student = {
         ...student,
         tutorId: student.tutorId === tutorId ? undefined : student.tutorId,
         tutorIds: (student.tutorIds || []).filter((id) => id !== tutorId),
         tutorAssignments: (student.tutorAssignments || []).filter((a) => a.tutorId !== tutorId),
+        modificationHistory: appendModificationHistory(student.modificationHistory, groupTutorUnassignEntry),
       };
       updatedStudentsList.push(updatedStudent);
       studentWrites.push(
@@ -2746,6 +2972,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       payments
     );
 
+    const studentCreationEntry = createModificationEntry({
+      actor: { id: agentId, fullName: agentName, role: agentRole, avatar: agentAvatar },
+      action: 'Création',
+      summary: `Inscription initiale de ${studentData.fullName.trim()} (${studentData.level} · ${studentData.stream})`,
+      changes: [
+        {
+          field: 'monthlyFee',
+          label: "Frais d'encadrement",
+          newValue: formatHistoryCurrency(initialEncadrementDue),
+        },
+        {
+          field: 'inscription.due',
+          label: "Frais d'inscription",
+          newValue: formatHistoryCurrency(initialInscriptionDue),
+        },
+      ],
+    });
+
     const newStudent: Student = {
       ...studentData,
       serviceStartDate: resolvedServiceStartDate,
@@ -2769,6 +3013,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       agentName,
       agentRole,
       agentAvatar,
+      modificationHistory: [studentCreationEntry],
     };
 
     const newOp: OperationItem = {
@@ -2839,11 +3084,40 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       agentAvatar: currentUser.avatar,
     };
 
+    const stopHistoryEntry = createModificationEntry({
+      actor: currentUser,
+      action: 'Statut',
+      summary: `Arrêt de l'encadrement : ${status}`,
+      changes: [
+        {
+          field: 'tutoringStatus',
+          label: "Statut d'encadrement",
+          oldValue: targetStudent.tutoringStatus,
+          newValue: status,
+        },
+        {
+          field: 'stopDate',
+          label: "Date d'arrêt",
+          newValue: effectiveDate,
+        },
+        ...(reason
+          ? [{ field: 'stopReason', label: "Motif d'arrêt", newValue: reason }]
+          : []),
+      ],
+    });
+    const nextStopHistory = appendModificationHistory(targetStudent.modificationHistory, stopHistoryEntry);
+
     // Optimistic update
     setStudents((prev) =>
       prev.map((s) =>
         s.id === studentId
-          ? { ...s, tutoringStatus: status, stopDate: effectiveDate, stopReason: reason }
+          ? {
+              ...s,
+              tutoringStatus: status,
+              stopDate: effectiveDate,
+              stopReason: reason,
+              modificationHistory: nextStopHistory,
+            }
           : s
       )
     );
@@ -2857,6 +3131,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             tutoringStatus: status,
             stopDate: effectiveDate,
             stopReason: reason,
+            modificationHistory: nextStopHistory,
           }),
           { merge: true }
         ),
@@ -2874,6 +3149,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const resumeStudentTutoring = async (studentId: string) => {
     const targetStudent = students.find((s) => s.id === studentId);
     if (!targetStudent) return;
+
+    const resumeHistoryEntry = createModificationEntry({
+      actor: currentUser,
+      action: 'Statut',
+      summary: `Reprise / réactivation de l'encadrement`,
+      changes: [
+        {
+          field: 'tutoringStatus',
+          label: "Statut d'encadrement",
+          oldValue: targetStudent.tutoringStatus,
+          newValue: 'Actif',
+        },
+      ],
+    });
+    const nextResumeHistory = appendModificationHistory(targetStudent.modificationHistory, resumeHistoryEntry);
 
     const newOp: OperationItem = {
       id: `op-${Date.now()}`,
@@ -2894,7 +3184,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setStudents((prev) =>
       prev.map((s) =>
         s.id === studentId
-          ? { ...s, tutoringStatus: 'Actif', stopDate: undefined, stopReason: undefined }
+          ? {
+              ...s,
+              tutoringStatus: 'Actif',
+              stopDate: undefined,
+              stopReason: undefined,
+              modificationHistory: nextResumeHistory,
+            }
           : s
       )
     );
@@ -2908,6 +3204,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             tutoringStatus: 'Actif',
             stopDate: null,
             stopReason: null,
+            modificationHistory: nextResumeHistory,
           }),
           { merge: true }
         ),
@@ -2944,6 +3241,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const finalPaymentDate = formatReceiptPaymentDate(paymentData.paymentDate || getCurrentFrenchDateTime());
 
+    const paymentCreationEntry = createModificationEntry({
+      actor: { id: agentId, fullName: agentName, role: agentRole, avatar: agentAvatar },
+      action: 'Création',
+      summary: `Encaissement ${receiptNumber} (${paymentData.category}) pour ${paymentData.studentName}`,
+      changes: [
+        { field: 'amount', label: 'Montant net encaissé', newValue: formatHistoryCurrency(netAmount) },
+        { field: 'paymentMethod', label: 'Mode de paiement', newValue: paymentData.paymentMethod },
+        ...(discountAmt > 0
+          ? [{ field: 'discountAmount', label: 'Remise accordée', newValue: formatHistoryCurrency(discountAmt) }]
+          : []),
+        ...(paymentData.coveredMonth
+          ? [{ field: 'coveredMonth', label: 'Mois réglé', newValue: paymentData.coveredMonth }]
+          : []),
+      ],
+    });
+
     const newPayment: PaymentReceipt = {
       ...paymentData,
       amount: netAmount,
@@ -2959,6 +3272,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       agentName,
       agentRole,
       agentAvatar,
+      modificationHistory: [paymentCreationEntry],
     };
 
     const newOp: OperationItem = {
@@ -2988,6 +3302,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const isEncadrement = isEncadrementCategory(paymentData.category);
 
     if (paymentData.studentId) {
+      const studentPayEntry = createModificationEntry({
+        actor: { id: agentId, fullName: agentName, role: agentRole, avatar: agentAvatar },
+        action: 'Paiement',
+        summary: `Reçu ${receiptNumber} (${paymentData.category}) : +${formatHistoryCurrency(netAmount)}${
+          discountAmt > 0 ? ` (remise ${formatHistoryCurrency(discountAmt)})` : ''
+        }`,
+        changes: [
+          {
+            field: isInscription ? 'inscription.paid' : 'paidAmount',
+            label: isInscription ? 'Inscription payée' : 'Encadrement payé',
+            newValue: `+${formatHistoryCurrency(settledAmount)} (${paymentData.paymentMethod})`,
+          },
+        ],
+      });
+
       setStudents((prev) =>
         prev.map((s) => {
           if (s.id === paymentData.studentId) {
@@ -3032,6 +3361,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               paymentStatus: updatedPaymentStatus,
               inscription: updatedInscription,
               encadrement: updatedEncadrement,
+              modificationHistory: appendModificationHistory(s.modificationHistory, studentPayEntry),
             };
           }
           return s;
@@ -3080,6 +3410,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           );
         }
 
+        const studentPayEntry = createModificationEntry({
+          actor: { id: agentId, fullName: agentName, role: agentRole, avatar: agentAvatar },
+          action: 'Paiement',
+          summary: `Reçu ${receiptNumber} (${paymentData.category}) : +${formatHistoryCurrency(netAmount)}${
+            discountAmt > 0 ? ` (remise ${formatHistoryCurrency(discountAmt)})` : ''
+          }`,
+          changes: [
+            {
+              field: isInscription ? 'inscription.paid' : 'paidAmount',
+              label: isInscription ? 'Inscription payée' : 'Encadrement payé',
+              oldValue: formatHistoryCurrency(
+                isInscription ? getInscriptionAccount(student)?.paid ?? 0 : student.paidAmount ?? 0
+              ),
+              newValue: formatHistoryCurrency(
+                isInscription ? updatedInscription?.paid ?? 0 : updatedPaidAmount
+              ),
+            },
+          ],
+        });
+
         writes.push(
           setDoc(
             doc(db, COLLECTIONS.STUDENTS, student.id),
@@ -3088,6 +3438,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               paymentStatus: updatedPaymentStatus,
               inscription: updatedInscription,
               encadrement: updatedEncadrement,
+              modificationHistory: appendModificationHistory(student.modificationHistory, studentPayEntry),
             }),
             { merge: true }
           )
@@ -3144,6 +3495,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const childrenNames = data.studentBreakdown.map((item) => item.studentName).join(', ');
     const studentTitle = `Famille ${data.guardianName} (${data.studentBreakdown.length} élèves : ${childrenNames})`;
 
+    const familyPayCreationEntry = createModificationEntry({
+      actor: { id: agentId, fullName: agentName, role: agentRole, avatar: agentAvatar },
+      action: 'Création',
+      summary: `Reçu groupé famille ${receiptNumber} (${data.guardianName} · ${data.studentBreakdown.length} élèves)`,
+      changes: [
+        { field: 'amount', label: 'Montant net encaissé', newValue: formatHistoryCurrency(totalAmount) },
+        { field: 'paymentMethod', label: 'Mode de paiement', newValue: data.paymentMethod },
+        ...(totalDiscount > 0
+          ? [{ field: 'discountAmount', label: 'Remise accordée', newValue: formatHistoryCurrency(totalDiscount) }]
+          : []),
+      ],
+    });
+
     const newPayment: PaymentReceipt = {
       id: `pay-${Date.now()}`,
       receiptNumber,
@@ -3168,6 +3532,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       agentName,
       agentRole,
       agentAvatar,
+      modificationHistory: [familyPayCreationEntry],
     };
 
     const newOp: OperationItem = {
@@ -3236,6 +3601,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           }
 
           const shouldReactivate = data.autoReactivate && s.tutoringStatus !== 'Actif';
+          const famStudentPayEntry = createModificationEntry({
+            actor: { id: agentId, fullName: agentName, role: agentRole, avatar: agentAvatar },
+            action: 'Paiement',
+            summary: `Reçu famille ${receiptNumber} : +${formatHistoryCurrency(breakdownItem.amount)}${
+              shouldReactivate ? ' · Réactivation automatique' : ''
+            }`,
+            changes: [
+              {
+                field: isItemInscription ? 'inscription.paid' : 'paidAmount',
+                label: isItemInscription ? 'Inscription payée' : 'Encadrement payé',
+                newValue: `+${formatHistoryCurrency(settledItemAmount)} (${data.paymentMethod})`,
+              },
+            ],
+          });
+
           return {
             ...s,
             paidAmount: updatedPaidAmount,
@@ -3245,6 +3625,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             tutoringStatus: shouldReactivate ? 'Actif' : s.tutoringStatus,
             stopDate: shouldReactivate ? undefined : s.stopDate,
             stopReason: shouldReactivate ? undefined : s.stopReason,
+            modificationHistory: appendModificationHistory(s.modificationHistory, famStudentPayEntry),
           };
         }
         return s;
@@ -3297,6 +3678,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
 
         const shouldReactivate = data.autoReactivate && student.tutoringStatus !== 'Actif';
+        const famStudentPayEntry = createModificationEntry({
+          actor: { id: agentId, fullName: agentName, role: agentRole, avatar: agentAvatar },
+          action: 'Paiement',
+          summary: `Reçu famille ${receiptNumber} : +${formatHistoryCurrency(item.amount)}${
+            shouldReactivate ? ' · Réactivation automatique' : ''
+          }`,
+          changes: [
+            {
+              field: isItemInscription ? 'inscription.paid' : 'paidAmount',
+              label: isItemInscription ? 'Inscription payée' : 'Encadrement payé',
+              oldValue: formatHistoryCurrency(
+                isItemInscription ? getInscriptionAccount(student)?.paid ?? 0 : student.paidAmount ?? 0
+              ),
+              newValue: formatHistoryCurrency(
+                isItemInscription ? updatedInscription?.paid ?? 0 : updatedPaidAmount
+              ),
+            },
+          ],
+        });
+
         writes.push(
           setDoc(
             doc(db, COLLECTIONS.STUDENTS, student.id),
@@ -3305,6 +3706,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               paymentStatus: updatedPaymentStatus,
               inscription: updatedInscription,
               encadrement: updatedEncadrement,
+              modificationHistory: appendModificationHistory(student.modificationHistory, famStudentPayEntry),
               ...(shouldReactivate ? { tutoringStatus: 'Actif', stopDate: null, stopReason: null } : {}),
             }),
             { merge: true }
@@ -3400,12 +3802,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               );
             }
 
+            const revertEntry = createModificationEntry({
+              actor: currentUser,
+              action: 'Annulation',
+              summary: `Annulation du reçu ${paymentToDelete.receiptNumber} (-${formatHistoryCurrency(item.amount)})`,
+              changes: [
+                {
+                  field: isItemInscription ? 'inscription.paid' : 'paidAmount',
+                  label: isItemInscription ? 'Inscription payée' : 'Encadrement payé',
+                  oldValue: formatHistoryCurrency(
+                    isItemInscription ? getInscriptionAccount(s)?.paid ?? 0 : s.paidAmount ?? 0
+                  ),
+                  newValue: formatHistoryCurrency(
+                    isItemInscription ? updatedInscription?.paid ?? 0 : updatedPaidAmount
+                  ),
+                },
+              ],
+            });
+
             return {
               ...s,
               paidAmount: updatedPaidAmount,
               paymentStatus: updatedPaymentStatus,
               inscription: updatedInscription,
               encadrement: updatedEncadrement,
+              modificationHistory: appendModificationHistory(s.modificationHistory, revertEntry),
             };
           }
           return s;
@@ -3452,6 +3873,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             );
           }
 
+          const revertEntry = createModificationEntry({
+            actor: currentUser,
+            action: 'Annulation',
+            summary: `Annulation du reçu ${paymentToDelete.receiptNumber} (-${formatHistoryCurrency(item.amount)})`,
+            changes: [
+              {
+                field: isItemInscription ? 'inscription.paid' : 'paidAmount',
+                label: isItemInscription ? 'Inscription payée' : 'Encadrement payé',
+                oldValue: formatHistoryCurrency(
+                  isItemInscription ? getInscriptionAccount(student)?.paid ?? 0 : student.paidAmount ?? 0
+                ),
+                newValue: formatHistoryCurrency(
+                  isItemInscription ? updatedInscription?.paid ?? 0 : updatedPaidAmount
+                ),
+              },
+            ],
+          });
+
           writes.push(
             setDoc(
               doc(db, COLLECTIONS.STUDENTS, student.id),
@@ -3460,6 +3899,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 paymentStatus: updatedPaymentStatus,
                 inscription: updatedInscription,
                 encadrement: updatedEncadrement,
+                modificationHistory: appendModificationHistory(student.modificationHistory, revertEntry),
               }),
               { merge: true }
             )
@@ -3507,12 +3947,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               );
             }
 
+            const revertEntry = createModificationEntry({
+              actor: currentUser,
+              action: 'Annulation',
+              summary: `Annulation du reçu ${paymentToDelete.receiptNumber} (-${formatHistoryCurrency(paymentToDelete.amount)})`,
+              changes: [
+                {
+                  field: isPaymentInscription ? 'inscription.paid' : 'paidAmount',
+                  label: isPaymentInscription ? 'Inscription payée' : 'Encadrement payé',
+                  oldValue: formatHistoryCurrency(
+                    isPaymentInscription ? getInscriptionAccount(s)?.paid ?? 0 : s.paidAmount ?? 0
+                  ),
+                  newValue: formatHistoryCurrency(
+                    isPaymentInscription ? updatedInscription?.paid ?? 0 : updatedPaidAmount
+                  ),
+                },
+              ],
+            });
+
             return {
               ...s,
               paidAmount: updatedPaidAmount,
               paymentStatus: updatedPaymentStatus,
               inscription: updatedInscription,
               encadrement: updatedEncadrement,
+              modificationHistory: appendModificationHistory(s.modificationHistory, revertEntry),
             };
           }
           return s;
@@ -3554,6 +4013,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           );
         }
 
+        const revertEntry = createModificationEntry({
+          actor: currentUser,
+          action: 'Annulation',
+          summary: `Annulation du reçu ${paymentToDelete.receiptNumber} (-${formatHistoryCurrency(paymentToDelete.amount)})`,
+          changes: [
+            {
+              field: isPaymentInscription ? 'inscription.paid' : 'paidAmount',
+              label: isPaymentInscription ? 'Inscription payée' : 'Encadrement payé',
+              oldValue: formatHistoryCurrency(
+                isPaymentInscription ? getInscriptionAccount(student)?.paid ?? 0 : student.paidAmount ?? 0
+              ),
+              newValue: formatHistoryCurrency(
+                isPaymentInscription ? updatedInscription?.paid ?? 0 : updatedPaidAmount
+              ),
+            },
+          ],
+        });
+
         writes.push(
           setDoc(
             doc(db, COLLECTIONS.STUDENTS, student.id),
@@ -3562,6 +4039,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               paymentStatus: updatedPaymentStatus,
               inscription: updatedInscription,
               encadrement: updatedEncadrement,
+              modificationHistory: appendModificationHistory(student.modificationHistory, revertEntry),
             }),
             { merge: true }
           )
@@ -4788,6 +5266,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const cleanProfile = (data.participantProfile || '').trim().slice(0, 150);
     const cleanNotes = (data.notes || '').trim().slice(0, 500);
 
+    const enrollmentCreationEntry = createModificationEntry({
+      actor: currentUser,
+      action: 'Création',
+      summary: `Inscription ${enrollmentNumber} à la formation ${formation.code}`,
+      changes: [
+        { field: 'agreedFee', label: 'Tarif convenu', newValue: formatHistoryCurrency(agreedFee) },
+        { field: 'paidAmount', label: 'Acompte initial', newValue: formatHistoryCurrency(initialPaid) },
+      ],
+    });
+
     const enrollment: FormationEnrollment = {
       id,
       enrollmentNumber,
@@ -4813,6 +5301,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       agentName: currentUser.fullName,
       agentRole: currentUser.role,
       agentAvatar: currentUser.avatar,
+      modificationHistory: [enrollmentCreationEntry],
     };
 
     setFormationEnrollments((prev) => [enrollment, ...prev]);
@@ -4895,12 +5384,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ? 'Confirmé'
         : enrollment.status;
 
+    const enrollmentPayEntry = createModificationEntry({
+      actor: currentUser,
+      action: 'Paiement',
+      summary: `Versement formation de ${formatHistoryCurrency(payAmount)} (${params.paymentMethod || 'Espèces'})`,
+      changes: [
+        {
+          field: 'paidAmount',
+          label: 'Total payé',
+          oldValue: formatHistoryCurrency(enrollment.paidAmount),
+          newValue: formatHistoryCurrency(nextPaid),
+        },
+        ...(enrollment.status !== nextStatus
+          ? [{ field: 'status', label: 'Statut', oldValue: enrollment.status, newValue: nextStatus }]
+          : []),
+      ],
+    });
+
     const updated: FormationEnrollment = {
       ...enrollment,
       paidAmount: nextPaid,
       paymentStatus: nextPaymentStatus,
       status: nextStatus,
       updatedAt: new Date().toISOString(),
+      modificationHistory: appendModificationHistory(enrollment.modificationHistory, enrollmentPayEntry),
     };
 
     setFormationEnrollments((prev) =>
@@ -4951,11 +5458,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           ).padStart(3, '0')}`
         : existing.certificateNumber;
 
+    const statusEntry = createModificationEntry({
+      actor: currentUser,
+      action: 'Statut',
+      summary: `Changement de statut : ${existing.status} → ${status}`,
+      changes: [
+        {
+          field: 'status',
+          label: 'Statut formation',
+          oldValue: existing.status,
+          newValue: status,
+        },
+      ],
+    });
+
     const updated: FormationEnrollment = {
       ...existing,
       status,
       ...(certNumber ? { certificateNumber: certNumber } : {}),
       updatedAt: new Date().toISOString(),
+      modificationHistory: appendModificationHistory(existing.modificationHistory, statusEntry),
     };
 
     setFormationEnrollments((prev) =>

@@ -15,6 +15,7 @@ import {
   Edit,
   AlertCircle,
   BookOpen,
+  History,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { Formation, FormationEnrollment, FormationEnrollmentStatus } from '../../types';
@@ -31,6 +32,7 @@ import {
   downloadFormationFichePDF,
 } from '../../utils/pdfExportUtils';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
+import { RecordHistoryModal, HistoryModalTarget } from './RecordHistoryModal';
 
 interface FormationDetailModalProps {
   formation: Formation | null;
@@ -91,6 +93,7 @@ export const FormationDetailModal: React.FC<FormationDetailModalProps> = ({
   // Delete confirmation
   const [enrollmentToDelete, setEnrollmentToDelete] = useState<FormationEnrollment | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [historyTarget, setHistoryTarget] = useState<HistoryModalTarget | null>(null);
 
   // Always resolve latest live formation object from context
   const liveFormation = useMemo(() => {
@@ -752,6 +755,18 @@ export const FormationDetailModal: React.FC<FormationDetailModalProps> = ({
 
                                 <button
                                   type="button"
+                                  onClick={() =>
+                                    setHistoryTarget({ type: 'formationEnrollment', record: enr })
+                                  }
+                                  title="Voir l'historique des modifications de cette inscription"
+                                  aria-label={`Historique de ${enr.participantName}`}
+                                  className="p-1 rounded-lg text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                                >
+                                  <History className="h-3.5 w-3.5" />
+                                </button>
+
+                                <button
+                                  type="button"
                                   onClick={() => setEnrollmentToDelete(enr)}
                                   title="Retirer cette inscription"
                                   className="p-1 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
@@ -885,6 +900,11 @@ export const FormationDetailModal: React.FC<FormationDetailModalProps> = ({
             setIsDeleting(false);
           }
         }}
+      />
+
+      <RecordHistoryModal
+        target={historyTarget}
+        onClose={() => setHistoryTarget(null)}
       />
     </div>
   );

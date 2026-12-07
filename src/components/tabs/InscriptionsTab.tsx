@@ -30,6 +30,7 @@ import {
   Layers,
   UserPlus,
   BookOpenCheck,
+  History,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { Student } from '../../types';
@@ -45,6 +46,7 @@ import { GroupDetailModal } from '../modals/GroupDetailModal';
 import { AllGroupsModal } from '../modals/AllGroupsModal';
 import { SelectGroupForStudentModal } from '../modals/SelectGroupForStudentModal';
 import { NewGroupModal } from '../modals/NewGroupModal';
+import { RecordHistoryModal, HistoryModalTarget } from '../modals/RecordHistoryModal';
 import { formatSessionHours, calculateWeeklyHours, calculateTotalVolume } from '../../utils/dateUtils';
 import { extractTutoringGroups } from '../../utils/groupUtils';
 import { getStudentSiblings } from '../../utils/familyUtils';
@@ -119,6 +121,7 @@ export const InscriptionsTab: React.FC = () => {
   const [studentToDelete, setStudentToDelete] = useState<Student | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [studentForGroupAssignment, setStudentForGroupAssignment] = useState<Student | null>(null);
+  const [historyTarget, setHistoryTarget] = useState<HistoryModalTarget | null>(null);
 
   // Statistics counters
   const totalStudents = safeStudents.length;
@@ -1132,6 +1135,17 @@ export const InscriptionsTab: React.FC = () => {
                             )}
                           </button>
 
+                          {/* History Button */}
+                          <button
+                            type="button"
+                            onClick={() => setHistoryTarget({ type: 'student', record: stu })}
+                            title="Voir l'historique des modifications de l'inscription"
+                            aria-label={`Historique des modifications de ${stu.fullName}`}
+                            className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 hover:border-indigo-200 dark:hover:border-indigo-500/30 transition-colors cursor-pointer shrink-0"
+                          >
+                            <History className="h-3.5 w-3.5" />
+                          </button>
+
                           {/* Delete Button */}
                           <button
                             onClick={() => {
@@ -1256,6 +1270,12 @@ export const InscriptionsTab: React.FC = () => {
       <NewGroupModal
         isOpen={isNewGroupModalOpen}
         onClose={() => setIsNewGroupModalOpen(false)}
+      />
+
+      {/* Modification History Modal */}
+      <RecordHistoryModal
+        target={historyTarget}
+        onClose={() => setHistoryTarget(null)}
       />
     </div>
   );
